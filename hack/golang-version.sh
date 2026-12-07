@@ -13,10 +13,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-SCRIPTS_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 
-DOCKERFILE_ROOT=${SCRIPTS_DIR}/../deployments/container
+set -euo pipefail
 
-GOLANG_VERSION=$(grep -E "^FROM golang:.* AS base$" ${DOCKERFILE_ROOT}/Dockerfile | grep -oE "[0-9\.]+")
+SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DOCKERFILE="${SCRIPTS_DIR}/../deployments/container/Dockerfile"
 
-echo $GOLANG_VERSION
+GOLANG_VERSION="$(sed -nE 's/^ARG GO_BASE_IMAGE=golang:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' "${DOCKERFILE}")"
+if [[ -z "${GOLANG_VERSION}" ]]; then
+    echo "Failed to determine Go version from ${DOCKERFILE}" >&2
+    exit 1
+fi
+
+printf '%s\n' "${GOLANG_VERSION}"

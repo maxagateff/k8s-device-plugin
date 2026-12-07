@@ -29,7 +29,7 @@ import (
 	"github.com/opencontainers/selinux/go-selinux"
 	"k8s.io/klog/v2"
 
-	"github.com/NVIDIA/k8s-device-plugin/internal/rm"
+	"github.com/maxagateff/k8s-device-plugin/internal/rm"
 )
 
 type computeMode string

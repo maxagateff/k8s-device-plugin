@@ -31,13 +31,13 @@ import (
 	nvinfo "github.com/NVIDIA/go-nvlib/pkg/nvlib/info"
 	"github.com/NVIDIA/go-nvml/pkg/nvml"
 
-	"github.com/NVIDIA/k8s-device-plugin/cmd/mps-control-daemon/mount"
-	"github.com/NVIDIA/k8s-device-plugin/cmd/mps-control-daemon/mps"
-	"github.com/NVIDIA/k8s-device-plugin/internal/info"
-	"github.com/NVIDIA/k8s-device-plugin/internal/rm"
-	"github.com/NVIDIA/k8s-device-plugin/internal/watch"
+	"github.com/maxagateff/k8s-device-plugin/cmd/mps-control-daemon/mount"
+	"github.com/maxagateff/k8s-device-plugin/cmd/mps-control-daemon/mps"
+	"github.com/maxagateff/k8s-device-plugin/internal/info"
+	"github.com/maxagateff/k8s-device-plugin/internal/rm"
+	"github.com/maxagateff/k8s-device-plugin/internal/watch"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
 )
 
 // Config represents a collection of config options for the device plugin.

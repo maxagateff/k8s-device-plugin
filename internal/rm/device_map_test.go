@@ -22,7 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 	pluginapi "k8s.io/kubelet/pkg/apis/deviceplugin/v1beta1"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
 )
 
 func TestWslDeviceMapHasSingleAllDevice(t *testing.T) {

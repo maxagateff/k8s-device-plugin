@@ -18,10 +18,7 @@ DIST_DIR ?= $(CURDIR)/dist
 
 include $(CURDIR)/versions.mk
 
-ifeq ($(IMAGE_NAME),)
-REGISTRY ?= nvidia
-IMAGE_NAME = $(REGISTRY)/k8s-device-plugin
-endif
+IMAGE_NAME = $(REGISTRY)/$(DRIVER_NAME)
 
 EXAMPLES := $(patsubst ./examples/%/,%,$(sort $(dir $(wildcard ./examples/*/))))
 EXAMPLE_TARGETS := $(patsubst %,example-%, $(EXAMPLES))
@@ -42,7 +39,7 @@ CLI_VERSION = $(LIB_VERSION)$(if $(LIB_TAG),-$(LIB_TAG))
 else
 CLI_VERSION = $(VERSION)
 endif
-CLI_VERSION_PACKAGE = github.com/NVIDIA/k8s-device-plugin/internal/info
+CLI_VERSION_PACKAGE = $(MODULE)/internal/info
 
 binaries: cmds
 ifneq ($(PREFIX),)

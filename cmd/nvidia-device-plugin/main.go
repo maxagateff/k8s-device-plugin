@@ -33,11 +33,11 @@ import (
 	"k8s.io/klog/v2"
 	pluginapi "k8s.io/kubelet/pkg/apis/deviceplugin/v1beta1"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
-	"github.com/NVIDIA/k8s-device-plugin/internal/info"
-	"github.com/NVIDIA/k8s-device-plugin/internal/plugin"
-	"github.com/NVIDIA/k8s-device-plugin/internal/rm"
-	"github.com/NVIDIA/k8s-device-plugin/internal/watch"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
+	"github.com/maxagateff/k8s-device-plugin/internal/info"
+	"github.com/maxagateff/k8s-device-plugin/internal/plugin"
+	"github.com/maxagateff/k8s-device-plugin/internal/rm"
+	"github.com/maxagateff/k8s-device-plugin/internal/watch"
 )
 
 type options struct {

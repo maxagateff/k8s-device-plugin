@@ -20,7 +20,7 @@ import (
 	"fmt"
 	"testing"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
 )
 
 // BenchmarkGreedyAlloc measures greedyAlloc across a range of node shapes.

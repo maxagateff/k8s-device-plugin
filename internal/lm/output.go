@@ -34,8 +34,8 @@ import (
 
 	"github.com/google/renameio"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
-	"github.com/NVIDIA/k8s-device-plugin/internal/flags"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
+	"github.com/maxagateff/k8s-device-plugin/internal/flags"
 )
 
 // Outputer defines a mechanism to output labels.

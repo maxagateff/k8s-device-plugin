@@ -22,7 +22,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/NVIDIA/k8s-device-plugin/internal/rm"
+	"github.com/maxagateff/k8s-device-plugin/internal/rm"
 )
 
 var errInvalidDevice = errors.New("invalid device")

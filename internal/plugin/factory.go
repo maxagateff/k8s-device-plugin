@@ -25,10 +25,10 @@ import (
 	"github.com/NVIDIA/go-nvml/pkg/nvml"
 	"k8s.io/klog/v2"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
-	"github.com/NVIDIA/k8s-device-plugin/internal/cdi"
-	"github.com/NVIDIA/k8s-device-plugin/internal/imex"
-	"github.com/NVIDIA/k8s-device-plugin/internal/rm"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
+	"github.com/maxagateff/k8s-device-plugin/internal/cdi"
+	"github.com/maxagateff/k8s-device-plugin/internal/imex"
+	"github.com/maxagateff/k8s-device-plugin/internal/rm"
 )
 
 type options struct {
@@ -107,8 +107,8 @@ func (o *options) getResourceManagers() ([]rm.ResourceManager, error) {
 		if ret != nvml.SUCCESS {
 			klog.Errorf("Failed to initialize NVML: %v.", ret)
 			klog.Errorf("If this is a GPU node, did you set the docker default runtime to `nvidia`?")
-			klog.Errorf("You can check the prerequisites at: https://github.com/NVIDIA/k8s-device-plugin#prerequisites")
-			klog.Errorf("You can learn how to set the runtime at: https://github.com/NVIDIA/k8s-device-plugin#quick-start")
+			klog.Errorf("You can check the prerequisites at: https://github.com/maxagateff/k8s-device-plugin#prerequisites")
+			klog.Errorf("You can learn how to set the runtime at: https://github.com/maxagateff/k8s-device-plugin#quick-start")
 			klog.Errorf("If this is not a GPU node, you should set up a toleration or nodeSelector to only deploy this plugin on GPU nodes")
 			if o.failOnInitError {
 				return nil, fmt.Errorf("nvml init failed: %v", ret)
@@ -126,8 +126,8 @@ func (o *options) getResourceManagers() ([]rm.ResourceManager, error) {
 	default:
 		klog.Errorf("Incompatible strategy detected %v", strategy)
 		klog.Error("If this is a GPU node, did you configure the NVIDIA Container Toolkit?")
-		klog.Error("You can check the prerequisites at: https://github.com/NVIDIA/k8s-device-plugin#prerequisites")
-		klog.Error("You can learn how to set the runtime at: https://github.com/NVIDIA/k8s-device-plugin#quick-start")
+		klog.Error("You can check the prerequisites at: https://github.com/maxagateff/k8s-device-plugin#prerequisites")
+		klog.Error("You can learn how to set the runtime at: https://github.com/maxagateff/k8s-device-plugin#quick-start")
 		klog.Error("If this is not a GPU node, you should set up a toleration or nodeSelector to only deploy this plugin on GPU nodes")
 		if o.failOnInitError {
 			return nil, fmt.Errorf("invalid device discovery strategy")

@@ -25,10 +25,10 @@ import (
 	"github.com/NVIDIA/go-nvml/pkg/nvml"
 	"k8s.io/klog/v2"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
-	"github.com/NVIDIA/k8s-device-plugin/internal/cdi"
-	"github.com/NVIDIA/k8s-device-plugin/internal/imex"
-	"github.com/NVIDIA/k8s-device-plugin/internal/plugin"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
+	"github.com/maxagateff/k8s-device-plugin/internal/cdi"
+	"github.com/maxagateff/k8s-device-plugin/internal/imex"
+	"github.com/maxagateff/k8s-device-plugin/internal/plugin"
 )
 
 // GetPlugins returns a set of plugins for the specified configuration.

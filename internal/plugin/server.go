@@ -32,10 +32,10 @@ import (
 
 	cdiapi "tags.cncf.io/container-device-interface/pkg/cdi"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
-	"github.com/NVIDIA/k8s-device-plugin/internal/cdi"
-	"github.com/NVIDIA/k8s-device-plugin/internal/imex"
-	"github.com/NVIDIA/k8s-device-plugin/internal/rm"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
+	"github.com/maxagateff/k8s-device-plugin/internal/cdi"
+	"github.com/maxagateff/k8s-device-plugin/internal/imex"
+	"github.com/maxagateff/k8s-device-plugin/internal/rm"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc"

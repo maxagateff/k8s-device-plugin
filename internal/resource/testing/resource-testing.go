@@ -20,7 +20,7 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/NVIDIA/k8s-device-plugin/internal/resource"
+	"github.com/maxagateff/k8s-device-plugin/internal/resource"
 )
 
 // DeviceMock provides an alias that allows for additional functions to be defined.

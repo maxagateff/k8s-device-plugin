@@ -51,7 +51,7 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/NVIDIA/k8s-device-plugin
+        - github.com/maxagateff/k8s-device-plugin
   exclusions:
     generated: lax
     paths:

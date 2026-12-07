@@ -16,7 +16,7 @@ spec:
     spec:
       nodeName: NODE_NAME
       containers:
-        - image: nvcr.io/nvidia/k8s-device-plugin:v0.20.2
+        - image: ghcr.io/maxagateff/k8s-device-plugin:v0.20.2
           name: gpu-feature-discovery
           command: ["/usr/bin/gpu-feature-discovery"]
           args:

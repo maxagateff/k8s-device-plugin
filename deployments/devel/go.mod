@@ -1,4 +1,4 @@
-module github.com/NVIDIA/k8s-device-plugin/deployments/devel
+module github.com/maxagateff/k8s-device-plugin/deployments/devel
 
 go 1.26
 

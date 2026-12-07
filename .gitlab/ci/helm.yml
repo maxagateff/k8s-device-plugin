@@ -1,0 +1,14 @@
+helm-lint:
+  stage: helm
+
+  image:
+    name: "${HELM_IMAGE}"
+    entrypoint: [""]
+
+  timeout: 10 minutes
+
+  script:
+    - helm version
+    - make lint-helm
+
+  allow_failure: false

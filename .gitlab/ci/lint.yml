@@ -1,0 +1,26 @@
+lint-go:
+  stage: lint
+
+  image:
+    name: "${GOLANGCI_LINT_IMAGE}"
+    entrypoint: [""]
+
+  timeout: 15 minutes
+
+  variables:
+    GOLANGCI_LINT_CACHE: "${CI_PROJECT_DIR}/.cache/golangci-lint"
+
+  cache:
+    key: "golangci-lint-${GO_VERSION}-${TARGET_ARCH}"
+    paths:
+      - .cache/go-build/
+      - .cache/golangci-lint/
+    policy: pull-push
+
+  script:
+    - go version
+    - golangci-lint version
+    - golangci-lint config verify
+    - make lint
+
+  allow_failure: false

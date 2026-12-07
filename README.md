@@ -1,6 +1,5 @@
 # NVIDIA device plugin for Kubernetes
 
-[![End-to-end Tests](https://github.com/NVIDIA/k8s-device-plugin/actions/workflows/e2e.yaml/badge.svg)](https://github.com/NVIDIA/k8s-device-plugin/actions/workflows/e2e.yaml) [![Go Report Card](https://goreportcard.com/badge/github.com/NVIDIA/k8s-device-plugin)](https://goreportcard.com/report/github.com/NVIDIA/k8s-device-plugin) [![Latest Release](https://img.shields.io/github/v/release/NVIDIA/k8s-device-plugin)](https://github.com/NVIDIA/k8s-device-plugin/releases/latest)
 
 ## Table of Contents
 
@@ -159,7 +158,7 @@ Once you have configured the options above on all the GPU nodes in your
 cluster, you can enable GPU support by deploying the following Daemonset:
 
 ```shell
-kubectl create -f https://raw.githubusercontent.com/NVIDIA/k8s-device-plugin/v0.17.1/deployments/static/nvidia-device-plugin.yml
+kubectl create -f ./deployments/static/nvidia-device-plugin.yml
 ```
 
 **Note:** This is a simple static daemonset meant to demonstrate the basic
@@ -516,7 +515,7 @@ nvidia.com/mig-7g.80gb
 #### With CUDA MPS
 
 > [!WARNING]
-> As of v0.15.0 of the device plugin, MPS support is considered experimental. Please see the [release notes](https://github.com/NVIDIA/k8s-device-plugin/releases/tag/v0.15.0) for further details.
+> As of v0.15.0 of the device plugin, MPS support is considered experimental. Please see the [release notes](https://github.com/maxagateff/k8s-device-plugin/releases/tag/v0.15.0) for further details.
 
 > [!NOTE]
 > Sharing with MPS is currently not supported on devices with MIG enabled.
@@ -684,7 +683,7 @@ case of the original values is then to override an option from the `ConfigMap`
 if desired. Both methods are discussed in more detail below.
 
 The full set of values that can be set are found here:
-[here](https://github.com/NVIDIA/k8s-device-plugin/blob/v0.17.1/deployments/helm/nvidia-device-plugin/values.yaml).
+[here](https://github.com/maxagateff/k8s-device-plugin/blob/v0.17.1/deployments/helm/nvidia-device-plugin/values.yaml).
 
 #### Passing configuration to the plugin via a `ConfigMap`
 
@@ -890,7 +889,7 @@ runtimeClassName:
 ```
 
 Please take a look in the
-[`values.yaml`](https://github.com/NVIDIA/k8s-device-plugin/blob/v0.17.1/deployments/helm/nvidia-device-plugin/values.yaml)
+[`values.yaml`](https://github.com/maxagateff/k8s-device-plugin/blob/v0.17.1/deployments/helm/nvidia-device-plugin/values.yaml)
 file to see the full set of overridable parameters for the device plugin.
 
 Examples of setting these options include:
@@ -1066,25 +1065,25 @@ easily be modified to work with any available tag or branch.
 Option 1, pull the prebuilt image from [Docker Hub](https://hub.docker.com/r/nvidia/k8s-device-plugin):
 
 ```shell
-docker pull nvcr.io/nvidia/k8s-device-plugin:v0.17.1
-docker tag nvcr.io/nvidia/k8s-device-plugin:v0.17.1 nvcr.io/nvidia/k8s-device-plugin:devel
+docker pull ghcr.io/maxagateff/k8s-device-plugin:v0.17.1
+docker tag ghcr.io/maxagateff/k8s-device-plugin:v0.17.1 ghcr.io/maxagateff/k8s-device-plugin:devel
 ```
 
 Option 2, build without cloning the repository:
 
 ```shell
 docker build \
-  -t nvcr.io/nvidia/k8s-device-plugin:devel \
+  -t ghcr.io/maxagateff/k8s-device-plugin:devel \
   -f deployments/container/Dockerfile \
-  https://github.com/NVIDIA/k8s-device-plugin.git#v0.17.1
+  https://github.com/maxagateff/k8s-device-plugin.git#v0.17.1
 ```
 
 Option 3, if you want to modify the code:
 
 ```shell
-git clone https://github.com/NVIDIA/k8s-device-plugin.git && cd k8s-device-plugin
+git clone https://github.com/maxagateff/k8s-device-plugin.git && cd k8s-device-plugin
 docker build \
-  -t nvcr.io/nvidia/k8s-device-plugin:devel \
+  -t ghcr.io/maxagateff/k8s-device-plugin:devel \
   -f deployments/container/Dockerfile \
   .
 ```
@@ -1100,7 +1099,7 @@ docker run \
   --cap-drop=ALL \
   --network=none \
   -v /var/lib/kubelet/device-plugins:/var/lib/kubelet/device-plugins \
-  nvcr.io/nvidia/k8s-device-plugin:devel
+  ghcr.io/maxagateff/k8s-device-plugin:devel
 ```
 
 With compatibility for the `CPUManager` static policy:
@@ -1111,7 +1110,7 @@ docker run \
   --privileged \
   --network=none \
   -v /var/lib/kubelet/device-plugins:/var/lib/kubelet/device-plugins \
-  nvcr.io/nvidia/k8s-device-plugin:devel --pass-device-specs
+  ghcr.io/maxagateff/k8s-device-plugin:devel --pass-device-specs
 ```
 
 ### Without Docker
@@ -1144,7 +1143,7 @@ See the [changelog](CHANGELOG.md)
 
 [Checkout the Contributing document!](CONTRIBUTING.md)
 
-- You can report a bug by [filing a new issue](https://github.com/NVIDIA/k8s-device-plugin/issues/new)
+- You can report a bug by [filing a new issue](https://github.com/maxagateff/k8s-device-plugin/issues/new)
 - Contributions must adhere to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ### Versioning
@@ -1184,4 +1183,4 @@ drain GPU tasks as we cannot guarantee that GPU tasks will survive a rolling
 upgrade. However we make best efforts to preserve GPU tasks during an upgrade.
 
 ## Support and Getting Help
-Please start [a discussion on the GitHub project](https://github.com/NVIDIA/k8s-device-plugin/discussions) for any questions. You can also join our [community Slack](https://inviter.co/dsx-ai-factory). Your feedback is appreciated.
+Please start [a discussion on the GitHub project](https://github.com/maxagateff/k8s-device-plugin/discussions) for any questions. You can also join our [community Slack](https://inviter.co/dsx-ai-factory). Your feedback is appreciated.

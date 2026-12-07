@@ -1,14 +1,41 @@
+
+# Build artifacts
 /nvidia-device-plugin
 /config-manager
 /gpu-feature-discovery
 /mps-control-daemon
-/releases
-deployments/helm/gpu-feature-discovery
-cmd/gpu-feature-discovery/gfd-test-loop
-e2e_logs
-bin
-/.licenses-cache
+/bin/
+/releases/
+
+# Generated Helm charts
+/deployments/helm/gpu-feature-discovery
+
+# Test artifacts
+/cmd/gpu-feature-discovery/gfd-test-loop
+/e2e_logs/
 *.out
 *.log
 ginkgo.json
-.idea
+
+# Cache
+/.licenses-cache/
+/.cache/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+._*
+
+# Local configuration
+.backups/
+.env
+.env.*
+!.env.example
+
+# CI artifacts
+/test-results/
+
+/security-results/

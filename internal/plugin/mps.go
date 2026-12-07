@@ -23,9 +23,9 @@ import (
 	"k8s.io/klog/v2"
 	pluginapi "k8s.io/kubelet/pkg/apis/deviceplugin/v1beta1"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
-	"github.com/NVIDIA/k8s-device-plugin/cmd/mps-control-daemon/mps"
-	"github.com/NVIDIA/k8s-device-plugin/internal/rm"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
+	"github.com/maxagateff/k8s-device-plugin/cmd/mps-control-daemon/mps"
+	"github.com/maxagateff/k8s-device-plugin/internal/rm"
 )
 
 type mpsOptions struct {

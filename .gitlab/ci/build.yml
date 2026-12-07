@@ -1,0 +1,70 @@
+build-image:
+  stage: build
+
+  image:
+    name: "${BUILDKIT_IMAGE}"
+    entrypoint: [""]
+
+  timeout: 20 minutes
+
+  variables:
+    BUILDKIT_PROGRESS: plain
+
+  before_script:
+    - set -euo pipefail
+    - export DOCKER_CONFIG="${HOME}/.docker"
+    - mkdir -p "${DOCKER_CONFIG}"
+    - chmod 700 "${DOCKER_CONFIG}"
+    - |
+      REGISTRY_AUTH="$(printf '%s:%s' "${NEXUS_USER}" "${NEXUS_PASSWORD}" | base64 | tr -d '\n')"
+      
+      printf '{"auths":{"%s":{"auth":"%s"}}}\n' \
+        "${REGISTRY_HOST}" \
+        "${REGISTRY_AUTH}" \
+        > "${DOCKER_CONFIG}/config.json"
+
+    - chmod 600 "${DOCKER_CONFIG}/config.json"
+
+  script:
+    - |
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        VERSION="${CI_COMMIT_TAG}"
+      else
+        VERSION="devel-${CI_COMMIT_SHORT_SHA}"
+      fi
+
+      BUILD_TIMESTAMP="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+      
+      echo "Building ${IMAGE}:${CI_COMMIT_SHA}"
+      echo "Version: ${VERSION}"
+      echo "Platform: ${TARGET_PLATFORM}"
+
+      buildctl \
+        --timeout=900 \
+        --addr="${BUILDKIT_HOST}" \
+        build \
+        --progress=plain \
+        --frontend=dockerfile.v0 \
+        --local context=. \
+        --local dockerfile=deployments/container \
+        --opt filename=Dockerfile \
+        --opt target=application \
+        --opt platform="${TARGET_PLATFORM}" \
+        --opt build-arg:GO_BASE_IMAGE="${GO_BASE_IMAGE}" \
+        --opt build-arg:SHELL_BASE_IMAGE="${SHELL_BASE_IMAGE}" \
+        --opt build-arg:RUNTIME_BASE_IMAGE="${RUNTIME_BASE_IMAGE}" \
+        --opt build-arg:VERSION="${VERSION}" \
+        --opt build-arg:GIT_COMMIT="${CI_COMMIT_SHA}" \
+        --opt build-arg:BUILD_TIMESTAMP="${BUILD_TIMESTAMP}" \
+        --opt build-arg:GOPROXY="${GOPROXY}" \
+        --opt build-arg:IMAGE_SOURCE="${IMAGE_SOURCE}" \
+        --output "type=image,name=${IMAGE}:${CI_COMMIT_SHA},push=true" \
+        --export-cache "type=registry,ref=${CACHE_IMAGE},mode=max" \
+        --import-cache "type=registry,ref=${CACHE_IMAGE}"
+
+  after_script:
+    - rm -f "${HOME}/.docker/config.json"
+
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true"'
+    - when: never

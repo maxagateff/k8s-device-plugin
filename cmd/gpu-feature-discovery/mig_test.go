@@ -10,11 +10,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
-	"github.com/NVIDIA/k8s-device-plugin/internal/flags"
-	"github.com/NVIDIA/k8s-device-plugin/internal/lm"
-	"github.com/NVIDIA/k8s-device-plugin/internal/resource"
-	rt "github.com/NVIDIA/k8s-device-plugin/internal/resource/testing"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
+	"github.com/maxagateff/k8s-device-plugin/internal/flags"
+	"github.com/maxagateff/k8s-device-plugin/internal/lm"
+	"github.com/maxagateff/k8s-device-plugin/internal/resource"
+	rt "github.com/maxagateff/k8s-device-plugin/internal/resource/testing"
 )
 
 func TestMigStrategyNone(t *testing.T) {

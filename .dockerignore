@@ -1,5 +1,43 @@
-/releases
-Dockerfile
+
+# Git metadata
 .git
+
+# CI/CD configuration
+.gitlab
+.gitlab-ci.yml
+.github
+
+# Build artifacts
+/releases
+/bin
 /nvidia-device-plugin
+/config-manager
+/gpu-feature-discovery
+/mps-control-daemon
+
+# Test artifacts
+/e2e_logs
+**/*.out
+**/*.log
+ginkgo.json
+
+# Cache
+.licenses-cache
+.cache
+
+# IDE
 .idea
+.vscode
+
+# Local files
+.backups
+**/.DS_Store
+**/._*
+.env
+.env.*
+
+# CI artifacts
+/test-results/
+/.cache/
+
+/security-results/

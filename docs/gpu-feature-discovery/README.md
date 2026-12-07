@@ -44,7 +44,7 @@ described below:
 and its [prerequisites](https://github.com/nvidia/nvidia-docker/wiki/Installation-\(version-2.0\)#prerequisites))
 - docker configured with nvidia as the [default runtime](https://github.com/NVIDIA/nvidia-docker/wiki/Advanced-topics#default-runtime).
 - Kubernetes version >= 1.10
-- NVIDIA device plugin for Kubernetes (see how to [setup](https://github.com/NVIDIA/k8s-device-plugin))
+- NVIDIA device plugin for Kubernetes (see how to [setup](https://github.com/maxagateff/k8s-device-plugin))
 - NFD deployed on each node you want to label with the local source configured
   - When deploying GPU feature discovery with helm (as described below) we provide a way to automatically deploy NFD for you
   - To deploy NFD yourself, please see https://github.com/kubernetes-sigs/node-feature-discovery
@@ -70,7 +70,7 @@ The following command will deploy NFD with the minimum required set of
 parameters to run `gpu-feature-discovery`.
 
 ```shell
-kubectl apply -f https://raw.githubusercontent.com/NVIDIA/k8s-device-plugin/v0.16.2/deployments/static/nfd.yaml
+kubectl apply -f ./deployments/static/nfd.yaml
 ```
 
 **Note:** This is a simple static daemonset meant to demonstrate the basic
@@ -94,7 +94,7 @@ or as a Job.
 #### Daemonset
 
 ```shell
-kubectl apply -f https://raw.githubusercontent.com/NVIDIA/k8s-device-plugin/v0.16.2/deployments/static/gpu-feature-discovery-daemonset.yaml
+kubectl apply -f ./deployments/static/gpu-feature-discovery-daemonset.yaml
 ```
 
 **Note:** This is a simple static daemonset meant to demonstrate the basic
@@ -109,7 +109,7 @@ node you want to label:
 
 ```shell
 export NODE_NAME=<your-node-name>
-curl https://raw.githubusercontent.com/NVIDIA/k8s-device-plugin/v0.16.2/deployments/static/gpu-feature-discovery-job.yaml.template \
+curl ./deployments/static/gpu-feature-discovery-job.yaml.template \
     | sed "s/NODE_NAME/${NODE_NAME}/" > gpu-feature-discovery-job.yaml
 kubectl apply -f gpu-feature-discovery-job.yaml
 ```
@@ -346,7 +346,7 @@ helm upgrade -i nvdp \
 Download the source code:
 
 ```shell
-git clone https://github.com/NVIDIA/k8s-device-plugin
+git clone https://github.com/maxagateff/k8s-device-plugin
 ```
 
 Get dependencies:

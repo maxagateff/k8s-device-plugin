@@ -33,7 +33,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/rand"
 
-	"github.com/NVIDIA/k8s-device-plugin/tests/e2e/common/diagnostics"
+	"github.com/maxagateff/k8s-device-plugin/tests/e2e/common/diagnostics"
 )
 
 var expectedLabelPatterns = k8sLabels{

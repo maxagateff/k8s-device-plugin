@@ -24,9 +24,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
-	"github.com/NVIDIA/k8s-device-plugin/cmd/mps-control-daemon/mps"
-	"github.com/NVIDIA/k8s-device-plugin/internal/rm"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
+	"github.com/maxagateff/k8s-device-plugin/cmd/mps-control-daemon/mps"
+	"github.com/maxagateff/k8s-device-plugin/internal/rm"
 )
 
 // newTestDaemon installs fake MPS binaries in a directory that is only

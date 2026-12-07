@@ -26,8 +26,8 @@ import (
 
 	"github.com/NVIDIA/go-nvlib/pkg/nvpci"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
-	"github.com/NVIDIA/k8s-device-plugin/internal/resource"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
+	"github.com/maxagateff/k8s-device-plugin/internal/resource"
 )
 
 var errMPSSharingNotSupported = errors.New("MPS sharing is not supported")

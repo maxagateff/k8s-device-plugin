@@ -1,0 +1,56 @@
+
+default:
+  interruptible: true
+
+  tags:
+    - k8s
+
+  retry:
+    max: 2
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
+
+variables:
+  APP_NAME: "k8s-device-plugin"
+
+  # Target platform
+  TARGET_OS: "linux"
+  TARGET_ARCH: "amd64"
+  TARGET_PLATFORM: "${TARGET_OS}/${TARGET_ARCH}"
+
+  # Base image versions
+  GO_VERSION: "1.27.4"
+  BUSYBOX_VERSION: "1.37.0-musl"
+  DISTROLESS_VERSION: "v4.2.2"
+
+  # Base images
+  GO_BASE_IMAGE: "${REGISTRY_PREFIX}/golang:${GO_VERSION}"
+  SHELL_BASE_IMAGE: "${REGISTRY_PREFIX}/busybox:${BUSYBOX_VERSION}"
+  RUNTIME_BASE_IMAGE: "${REGISTRY_PREFIX}/nvidia/distroless/go:${DISTROLESS_VERSION}"
+
+  # Git configuration
+  GIT_DEPTH: "0"
+  GIT_STRATEGY: clone
+  GIT_SUBMODULE_STRATEGY: none
+
+  # Go configuration
+  CGO_ENABLED: "1"
+  GOOS: "${TARGET_OS}"
+  GOARCH: "${TARGET_ARCH}"
+
+  GOTOOLCHAIN: "local"
+  GOFLAGS: "-mod=vendor"
+  GOPROXY: "off"
+
+  # Go build cache
+  GOCACHE: "${CI_PROJECT_DIR}/.cache/go-build"
+
+  # Helm configuration
+  HELM_CHART_PATH: "deployments/helm/nvidia-device-plugin"
+  HELM_PACKAGE_DIR: "releases/helm"
+  HELM_RENDER_DIR: "test-results/helm"
+
+  KUBERNETES_VERSION: "1.31.14"
+
+  IMAGE_SOURCE: "https://github.com/maxagateff/k8s-device-plugin"

@@ -80,7 +80,7 @@ allowDefaultNamespace: false
 # @schema item: object; itemProperties: {name: {type: [string, "null"]}}; nullable
 imagePullSecrets: []
 image:
-  repository: nvcr.io/nvidia/k8s-device-plugin
+  repository: ghcr.io/maxagateff/k8s-device-plugin
   # @schema nullable
   pullPolicy: IfNotPresent
   # Overrides the image tag whose default is the chart appVersion.

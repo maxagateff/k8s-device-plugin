@@ -1,0 +1,70 @@
+.release-base:
+  stage: release
+
+  image:
+    name: "${REGCTL_IMAGE}"
+    entrypoint: [""]
+
+  timeout: 10 minutes
+
+  interruptible: false
+  retry: 0
+
+  resource_group: registry-release
+
+  dependencies: []
+
+  before_script:
+    - set -eu
+    - regctl version
+    - command -v make
+
+    - |
+      printf '%s' "${NEXUS_PASSWORD}" |
+        regctl registry login "${REGISTRY_HOST}" \
+          --user "${NEXUS_USER}" \
+          --pass-stdin
+
+  script:
+    - |
+      make -f deployments/container/Makefile \
+        push-image \
+        IMAGE_NAME="${IMAGE}" \
+        IMAGE_TAG="${CI_COMMIT_SHA}" \
+        OUT_IMAGE_NAME="${IMAGE}" \
+        OUT_IMAGE_VERSION="${RELEASE_VERSION}" \
+        PUSH_MULTIPLE_TAGS=false
+
+  after_script:
+    - regctl registry logout "${REGISTRY_HOST}"
+
+  allow_failure: false
+
+
+release-development:
+  extends:
+    - .release-base
+
+  variables:
+    RELEASE_VERSION: "devel"
+
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: true
+
+    - when: never
+
+
+release-version:
+  extends:
+    - .release-base
+
+  variables:
+    RELEASE_VERSION: "${CI_COMMIT_TAG}"
+
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+
+    - when: never

@@ -13,10 +13,9 @@
 # limitations under the License.
 
 DRIVER_NAME := k8s-device-plugin
-MODULE := github.com/NVIDIA/$(DRIVER_NAME)
+MODULE := github.com/maxagateff/$(DRIVER_NAME)
 
-REGISTRY ?= nvcr.io/nvidia
-
+REGISTRY ?= local
 VERSION ?= v0.20.2
 
 GOLANG_VERSION := $(shell ./hack/golang-version.sh)

@@ -21,6 +21,12 @@ include $(CURDIR)/versions.mk
 
 GOPROXY ?= https://proxy.golang.org,direct
 
+GO_BASE_IMAGE ?=
+SHELL_BASE_IMAGE ?=
+RUNTIME_BASE_IMAGE ?=
+
+IMAGE_SOURCE ?= https://github.com/maxagateff/k8s-device-plugin
+
 ifeq ($(IMAGE_NAME),)
 IMAGE_NAME := $(REGISTRY)/$(DRIVER_NAME)
 endif
@@ -68,7 +74,7 @@ DOCKERFILE = $(CURDIR)/deployments/container/Dockerfile
 
 # Use a generic build target to build the relevant images
 $(IMAGE_TARGETS): image-%:
-		$(DOCKER) build --pull \
+	$(DOCKER) build --pull \
 		--provenance=false --sbom=false \
 		$(DOCKER_BUILD_OPTIONS) \
 		$(DOCKER_BUILD_PLATFORM_OPTIONS) \
@@ -77,9 +83,14 @@ $(IMAGE_TARGETS): image-%:
 		--build-arg GIT_COMMIT="$(GIT_COMMIT)" \
 		--build-arg GOPROXY="$(GOPROXY)" \
 		--build-arg BUILD_TIMESTAMP="$(shell date -u +"%Y-%m-%dT%H:%M:%SZ")" \
-		$(if $(LABEL_IMAGE_SOURCE),--label "org.opencontainers.image.source=$(LABEL_IMAGE_SOURCE)",) \
+		--build-arg IMAGE_SOURCE="$(IMAGE_SOURCE)" \
+		$(if $(GO_BASE_IMAGE),--build-arg GO_BASE_IMAGE="$(GO_BASE_IMAGE)") \
+		$(if $(SHELL_BASE_IMAGE),--build-arg SHELL_BASE_IMAGE="$(SHELL_BASE_IMAGE)") \
+		$(if $(RUNTIME_BASE_IMAGE),--build-arg RUNTIME_BASE_IMAGE="$(RUNTIME_BASE_IMAGE)") \
+		$(if $(LABEL_IMAGE_SOURCE),--label "org.opencontainers.image.source=$(LABEL_IMAGE_SOURCE)") \
 		-f $(DOCKERFILE) \
 		$(CURDIR)
+
 
 # Handle the default build target.
 .PHONY: build

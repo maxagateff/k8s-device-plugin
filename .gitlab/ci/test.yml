@@ -1,0 +1,45 @@
+.go-test-base:
+  stage: test
+
+  image:
+    name: "${GO_BASE_IMAGE}"
+    entrypoint: [""]
+
+  timeout: 30 minutes
+
+  cache:
+    key: "go-test-${CI_JOB_NAME}-${GO_VERSION}-${TARGET_ARCH}"
+    paths:
+      - .cache/go-build/
+    policy: pull-push
+
+  before_script:
+    - go version
+    - mkdir -p "${GOCACHE}"
+    - mkdir -p test-results
+
+  allow_failure: false
+
+unit-tests:
+  extends:
+    - .go-test-base
+
+  script:
+    - |
+      go test -v -count=1 -coverprofile=test-results/coverage.out ./...
+    - go tool cover -func=test-results/coverage.out
+
+  coverage: '/total:\s+\(statements\)\s+(\d+\.\d+)%/'
+
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - test-results/
+
+race-tests:
+  extends:
+    - .go-test-base
+
+  script:
+    - go test -race -count=1 ./...

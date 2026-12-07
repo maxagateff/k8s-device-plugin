@@ -466,7 +466,7 @@ func TestDevicePluginDaemonsetImageTag(t *testing.T) {
 		AppVersion string `json:"appVersion"`
 	}
 	require.NoError(t, yaml.Unmarshal(chartYAML, &chartMetadata))
-	defaultImage := "nvcr.io/nvidia/k8s-device-plugin:v" + chartMetadata.AppVersion
+	defaultImage := "ghcr.io/maxagateff/k8s-device-plugin:v" + chartMetadata.AppVersion
 
 	testCases := []struct {
 		description   string
@@ -486,24 +486,24 @@ func TestDevicePluginDaemonsetImageTag(t *testing.T) {
 		{
 			description:   "string tag",
 			options:       map[string]string{"image.tag": "v0.17.0"},
-			expectedImage: "nvcr.io/nvidia/k8s-device-plugin:v0.17.0",
+			expectedImage: "ghcr.io/maxagateff/k8s-device-plugin:v0.17.0",
 		},
 		{
 			// --set parses an all-digit tag as a number.
 			description:   "numeric tag",
 			options:       map[string]string{"image.tag": "123"},
-			expectedImage: "nvcr.io/nvidia/k8s-device-plugin:123",
+			expectedImage: "ghcr.io/maxagateff/k8s-device-plugin:123",
 		},
 		{
 			description:   "zero tag",
 			options:       map[string]string{"image.tag": "0"},
-			expectedImage: "nvcr.io/nvidia/k8s-device-plugin:0",
+			expectedImage: "ghcr.io/maxagateff/k8s-device-plugin:0",
 		},
 		{
 			// --set-json and values files load numbers as float64.
 			description:   "large numeric tag from JSON",
 			jsonOptions:   map[string]string{"image.tag": "20260101"},
-			expectedImage: "nvcr.io/nvidia/k8s-device-plugin:20260101",
+			expectedImage: "ghcr.io/maxagateff/k8s-device-plugin:20260101",
 		},
 	}
 

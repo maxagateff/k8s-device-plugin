@@ -20,7 +20,7 @@ import (
 	"container/heap"
 	"fmt"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
 )
 
 // replicaCount tracks the total and available replica counts for a physical GPU.

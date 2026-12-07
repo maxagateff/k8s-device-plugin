@@ -17,13 +17,13 @@ import (
 	nvinfo "github.com/NVIDIA/go-nvlib/pkg/nvlib/info"
 	"github.com/NVIDIA/go-nvml/pkg/nvml"
 
-	spec "github.com/NVIDIA/k8s-device-plugin/api/config/v1"
-	"github.com/NVIDIA/k8s-device-plugin/internal/flags"
-	"github.com/NVIDIA/k8s-device-plugin/internal/info"
-	"github.com/NVIDIA/k8s-device-plugin/internal/lm"
-	"github.com/NVIDIA/k8s-device-plugin/internal/resource"
-	"github.com/NVIDIA/k8s-device-plugin/internal/vgpu"
-	"github.com/NVIDIA/k8s-device-plugin/internal/watch"
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
+	"github.com/maxagateff/k8s-device-plugin/internal/flags"
+	"github.com/maxagateff/k8s-device-plugin/internal/info"
+	"github.com/maxagateff/k8s-device-plugin/internal/lm"
+	"github.com/maxagateff/k8s-device-plugin/internal/resource"
+	"github.com/maxagateff/k8s-device-plugin/internal/vgpu"
+	"github.com/maxagateff/k8s-device-plugin/internal/watch"
 )
 
 // Config represents a collection of config options for GFD.

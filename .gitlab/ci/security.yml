@@ -1,0 +1,75 @@
+#security-go:
+#  stage: security
+#
+#  image:
+#    name: "${GOVULNCHECK_IMAGE}"
+#    entrypoint: [""]
+#
+#  timeout: 20 minutes
+#
+#  cache:
+#    key: "govulncheck-${GO_VERSION}-${TARGET_ARCH}"
+#    paths:
+#      - .cache/go-build/
+#    policy: pull-push
+#
+#  script:
+#    - govulncheck -version
+#    - govulncheck ./...
+#
+#  allow_failure: false
+#
+
+security-image:
+  stage: security
+
+  image:
+    name: "${TRIVY_IMAGE}"
+    entrypoint: [""]
+
+  timeout: 20 minutes
+
+  dependencies: []
+
+  variables:
+    TRIVY_CACHE_DIR: "${CI_PROJECT_DIR}/.cache/trivy"
+
+  cache:
+    key: "trivy-db-${TARGET_ARCH}"
+    paths:
+      - .cache/trivy/
+    policy: pull-push
+
+  before_script:
+    - trivy --version
+    - mkdir -p security-results
+    - export TRIVY_USERNAME="${NEXUS_USER}"
+    - export TRIVY_PASSWORD="${NEXUS_PASSWORD}"
+
+  script:
+    - |
+      trivy image \
+        --image-src remote \
+        --platform "${TARGET_PLATFORM}" \
+        --format cyclonedx \
+        --output security-results/sbom.cdx.json \
+        "${IMAGE}:${CI_COMMIT_SHA}"
+
+    - |
+      trivy image \
+        --image-src remote \
+        --platform "${TARGET_PLATFORM}" \
+        --scanners vuln \
+        --db-repository "${TRIVY_DB_REPOSITORY}" \
+        --severity HIGH,CRITICAL \
+        --exit-code 1 \
+        --format json \
+        --output security-results/vulnerabilities.json \
+        "${IMAGE}:${CI_COMMIT_SHA}"
+
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - security-results/
+  allow_failure: false

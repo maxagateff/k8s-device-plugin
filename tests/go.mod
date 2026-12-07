@@ -1,4 +1,4 @@
-module github.com/NVIDIA/k8s-device-plugin/tests
+module github.com/maxagateff/k8s-device-plugin/tests
 
 go 1.26.3
 

@@ -1,24 +1,25 @@
-# Security
+# Security Policy
 
-NVIDIA is dedicated to the security and trust of our software products and services, including all source code repositories managed through our organization.
+## Reporting a Vulnerability
 
-If you need to report a security issue, please use the appropriate contact points outlined below. **Please do not report security vulnerabilities through GitHub.**
+Please report security vulnerabilities privately through the project's GitHub Security Advisories.
 
-## Reporting Potential Security Vulnerability in an NVIDIA Product
+https://github.com/maxagateff/k8s-device-plugin/security/advisories/new
 
-To report a potential security vulnerability in any NVIDIA product:
-- Web: [Security Vulnerability Submission Form](https://www.nvidia.com/object/submit-security-vulnerability.html)
-- E-Mail: psirt@nvidia.com
-    - We encourage you to use the following PGP key for secure email communication: [NVIDIA public PGP Key for communication](https://www.nvidia.com/en-us/security/pgp-key)
-    - Please include the following information:
-        - Product/Driver name and version/branch that contains the vulnerability
-     - Type of vulnerability (code execution, denial of service, buffer overflow, etc.)
-        - Instructions to reproduce the vulnerability
-        - Proof-of-concept or exploit code
-        - Potential impact of the vulnerability, including how an attacker could exploit the vulnerability
+Do not disclose unpatched vulnerabilities through public issues or pull requests.
 
-While NVIDIA currently does not have a bug bounty program, we do offer acknowledgement when an externally reported security issue is addressed under our coordinated vulnerability disclosure policy. Please visit our [Product Security Incident Response Team (PSIRT)](https://www.nvidia.com/en-us/security/psirt-policies/) policies page for more information.
+Include the following information in your report:
 
-## NVIDIA Product Security
+- A description of the vulnerability.
+- Affected versions and components.
+- Steps to reproduce the issue.
+- Potential security impact.
+- Suggested mitigation, if available.
 
-For all security-related concerns, please visit NVIDIA's Product Security portal at https://www.nvidia.com/en-us/security
+## Project Status
+
+This project is an independently maintained fork of the NVIDIA Kubernetes Device Plugin and is not officially supported by NVIDIA.
+
+## Supported Versions
+
+Supported versions will be documented following the first independent release.

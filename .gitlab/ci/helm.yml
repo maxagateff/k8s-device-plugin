@@ -7,6 +7,15 @@ helm-lint:
 
   timeout: 10 minutes
 
+  variables:
+    KUBERNETES_CPU_REQUEST: "100m"
+    KUBERNETES_CPU_LIMIT: "500m"
+    KUBERNETES_MEMORY_REQUEST: "128Mi"
+    KUBERNETES_MEMORY_LIMIT: "512Mi"
+
+  before_script:
+    - apk add --no-cache make
+
   script:
     - helm version
     - make lint-helm

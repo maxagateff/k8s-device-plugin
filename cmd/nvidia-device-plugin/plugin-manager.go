@@ -25,6 +25,8 @@ import (
 	"github.com/NVIDIA/go-nvml/pkg/nvml"
 	"k8s.io/klog/v2"
 
+	"github.com/maxagateff/k8s-device-plugin/internal/gpudiscovery"
+
 	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
 	"github.com/maxagateff/k8s-device-plugin/internal/cdi"
 	"github.com/maxagateff/k8s-device-plugin/internal/imex"
@@ -33,6 +35,10 @@ import (
 
 // GetPlugins returns a set of plugins for the specified configuration.
 func GetPlugins(ctx context.Context, infolib info.Interface, nvmllib nvml.Interface, devicelib device.Interface, config *spec.Config, o *options) ([]plugin.Interface, error) {
+	if err := gpudiscovery.ValidatePlatform(config, infolib); err != nil {
+		return nil, err
+	}
+
 	// TODO: We could consider passing this as an argument since it should already be used to construct nvmllib.
 	driverRoot := root(*config.Flags.Plugin.ContainerDriverRoot)
 

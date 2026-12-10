@@ -44,14 +44,23 @@ type migResource struct {
 // NewResourceLabeler creates a labeler for available GPU resources.
 // These include full GPU labels as well as labels specific to the mig-strategy specified.
 func NewResourceLabeler(manager resource.Manager, config *spec.Config) (Labeler, error) {
+	discovery, err := config.GPUResourceDiscovery()
+	if err != nil {
+		return nil, fmt.Errorf("invalid GPU resource discovery: %w", err)
+	}
+
 	devices, err := manager.GetDevices()
 	if err != nil {
 		return nil, fmt.Errorf("error getting devices: %v", err)
 	}
 
-	// If no GPUs are detected, we return an empty labeler
+	// If no GPUs are detected, we return an empty labeler.
 	if len(devices) == 0 {
 		return empty{}, nil
+	}
+
+	if discovery.Strategy != spec.ResourceRegistrationStrategyGeneric {
+		return newAutomaticGPUResourceLabeler(devices, config, discovery)
 	}
 
 	fullGPULabeler, err := newGPULabelers(manager, config)
@@ -74,7 +83,6 @@ func NewResourceLabeler(manager resource.Manager, config *spec.Config) (Labeler,
 	)
 
 	return labelers, nil
-
 }
 
 // MigDeviceCounts maintains a count of unique MIG device types across all GPUs on a node

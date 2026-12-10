@@ -33,6 +33,16 @@ type nvmlDevice struct {
 
 var _ Device = (*nvmlDevice)(nil)
 
+// PhysicalGPUUUID returns the UUID of the physical NVML device.
+func (d nvmlDevice) PhysicalGPUUUID() (string, error) {
+	id, ret := d.GetUUID()
+	if ret != nvml.SUCCESS {
+		return "", ret
+	}
+
+	return id, nil
+}
+
 // GetMigDevices returns the list of MIG devices configured on this device
 func (d nvmlDevice) GetMigDevices() ([]Device, error) {
 	migs, err := d.Device.GetMigDevices()

@@ -12,12 +12,17 @@ build-image:
 
   before_script:
     - set -euo pipefail
+    - |
+      : "${NEXUS_USER:?NEXUS_USER is missing}"
+      : "${NEXUS_PASSWORD:?NEXUS_PASSWORD is missing}"
+
     - export DOCKER_CONFIG="${HOME}/.docker"
     - mkdir -p "${DOCKER_CONFIG}"
     - chmod 700 "${DOCKER_CONFIG}"
+
     - |
       REGISTRY_AUTH="$(printf '%s:%s' "${NEXUS_USER}" "${NEXUS_PASSWORD}" | base64 | tr -d '\n')"
-      
+
       printf '{"auths":{"%s":{"auth":"%s"}}}\n' \
         "${REGISTRY_HOST}" \
         "${REGISTRY_AUTH}" \
@@ -34,7 +39,7 @@ build-image:
       fi
 
       BUILD_TIMESTAMP="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-      
+
       echo "Building ${IMAGE}:${CI_COMMIT_SHA}"
       echo "Version: ${VERSION}"
       echo "Platform: ${TARGET_PLATFORM}"
@@ -65,6 +70,4 @@ build-image:
   after_script:
     - rm -f "${HOME}/.docker/config.json"
 
-  rules:
-    - if: '$CI_COMMIT_REF_PROTECTED == "true"'
-    - when: never
+  allow_failure: false

@@ -24,19 +24,34 @@ import (
 	"github.com/NVIDIA/go-nvml/pkg/nvml"
 	"k8s.io/klog/v2"
 
+	"github.com/maxagateff/k8s-device-plugin/internal/gpudiscovery"
+
 	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
 )
 
 // NewManager is a factory method that creates a resource Manager based on the specified config.
-func NewManager(infolib info.Interface, nvmllib nvml.Interface, devicelib device.Interface, config *spec.Config) (Manager, error) {
-	manager, err := getManager(infolib, nvmllib, devicelib, *config.Flags.DeviceDiscoveryStrategy)
+func NewManager(
+	infolib info.Interface,
+	nvmllib nvml.Interface,
+	devicelib device.Interface,
+	config *spec.Config,
+) (Manager, error) {
+	if err := gpudiscovery.ValidatePlatform(config, infolib); err != nil {
+		return nil, err
+	}
+
+	strategy := *config.Flags.DeviceDiscoveryStrategy
+
+	manager, err := getManager(infolib, nvmllib, devicelib, strategy)
 	if err != nil {
 		if *config.Flags.FailOnInitError {
 			return nil, err
 		}
+
 		klog.ErrorS(err, "using empty manager")
 		return NewNullManager(), nil
 	}
+
 	return WithConfig(manager, config), nil
 }
 

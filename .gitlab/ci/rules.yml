@@ -21,3 +21,8 @@
 .rules-disabled:
   rules:
     - when: never
+
+.rules-protected:
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true"'
+    - when: never

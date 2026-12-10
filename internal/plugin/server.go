@@ -19,6 +19,8 @@ package plugin
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	_ "crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -52,6 +54,12 @@ const (
 
 	// Random bytes of session ID which is hex-encoded in socket names
 	sessionIDBytes = 4
+
+	// Maximum Linux Unix domain socket pathname length, excluding the null byte.
+	maxUnixSocketPathBytes = 107
+
+	// Number of SHA-256 bytes used in extended resource socket names.
+	resourceSocketHashBytes = 16
 )
 
 // nvidiaDevicePlugin implements the Kubernetes device plugin API
@@ -119,9 +127,22 @@ func getPluginSocketPath(resource spec.ResourceName, sessionID string) string {
 	return filepath.Join(pluginapi.DevicePluginPath, getPluginName(resource)+"-"+sessionID) + ".sock"
 }
 
+// getPluginName returns a deterministic socket name for a resource.
+// Existing NVIDIA socket names are preserved when they fit within the
+// Unix domain socket pathname limit.
 func getPluginName(resource spec.ResourceName) string {
-	_, name := resource.Split()
-	return "nvidia-" + name
+	prefix, name := resource.Split()
+
+	legacyName := "nvidia-" + name
+	suffixLength := 1 + 2*sessionIDBytes + len(".sock")
+	pathLength := len(filepath.Join(pluginapi.DevicePluginPath, legacyName)) + suffixLength
+
+	if prefix == spec.ResourceNamePrefix && pathLength <= maxUnixSocketPathBytes {
+		return legacyName
+	}
+
+	digest := sha256.Sum256([]byte(resource))
+	return "nvidia.ext-" + hex.EncodeToString(digest[:resourceSocketHashBytes])
 }
 
 // removeStaleSockets removes sockets from earlier sessions of this plugin that

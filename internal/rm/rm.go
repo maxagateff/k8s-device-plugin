@@ -108,6 +108,13 @@ func (r *resourceManager) ValidateRequest(ids AnnotatedIDs) error {
 
 // AddDefaultResourcesToConfig adds default resource matching rules to config.Resources
 func AddDefaultResourcesToConfig(infolib info.Interface, nvmllib nvml.Interface, devicelib device.Interface, config *spec.Config) error {
+	discovery, err := config.GPUResourceDiscovery()
+	if err != nil {
+		return fmt.Errorf("invalid GPU resource discovery: %w", err)
+	}
+	if discovery.Strategy != spec.ResourceRegistrationStrategyGeneric {
+		return nil
+	}
 	_ = config.Resources.AddGPUResource("*", "gpu")
 	if config.Flags.MigStrategy == nil {
 		return nil

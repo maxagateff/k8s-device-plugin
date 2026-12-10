@@ -74,6 +74,9 @@ func NewConfig(c *cli.Context, flags []cli.Flag) (*Config, error) {
 		t := true
 		config.Sharing.MPS.FailRequestsGreaterThanOne = &t
 	}
+	if _, err := config.GPUResourceDiscovery(); err != nil {
+		return nil, fmt.Errorf("invalid GPU resource discovery: %w", err)
+	}
 
 	return config, nil
 }

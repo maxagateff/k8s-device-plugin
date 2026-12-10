@@ -197,7 +197,9 @@ nfd:
       name: node-feature-discovery
       create: true
     config:
-      extraLabelNs: ["nvidia.com"]
+      extraLabelNs:
+        - nvidia.com
+        - gpu.local
 
   worker:
     tolerations:

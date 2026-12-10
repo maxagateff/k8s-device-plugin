@@ -26,6 +26,7 @@ import (
 	pluginapi "k8s.io/kubelet/pkg/apis/deviceplugin/v1beta1"
 
 	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
+	"github.com/maxagateff/k8s-device-plugin/internal/gpuname"
 )
 
 type deviceMapBuilder struct {
@@ -33,6 +34,7 @@ type deviceMapBuilder struct {
 	migStrategy         *string
 	resources           *spec.Resources
 	replicatedResources *spec.ReplicatedResources
+	registration        gpuResourceRegistration
 
 	newGPUDevice func(i int, gpu nvml.Device) (string, deviceInfo)
 }
@@ -40,8 +42,73 @@ type deviceMapBuilder struct {
 // DeviceMap stores a set of devices per resource name.
 type DeviceMap map[spec.ResourceName]Devices
 
-// NewDeviceMap creates a device map for the specified NVML library and config.
-func NewDeviceMap(devicelib device.Interface, config *spec.Config, platform info.Platform) (DeviceMap, error) {
+// NewDeviceMap creates a device map for the specified NVML library and config
+func NewDeviceMap(
+	devicelib device.Interface,
+	config *spec.Config,
+	platform info.Platform,
+) (DeviceMap, error) {
+	discovery, err := config.GPUResourceDiscovery()
+	if err != nil {
+		return nil, fmt.Errorf("invalid GPU resource discovery: %w", err)
+	}
+
+	return newDeviceMap(
+		devicelib,
+		config,
+		platform,
+		gpuResourceRegistration{
+			strategy: discovery.Strategy,
+			prefix:   discovery.ResourcePrefix,
+		},
+	)
+}
+
+func newDeviceMap(
+	devicelib device.Interface,
+	config *spec.Config,
+	platform info.Platform,
+	registration gpuResourceRegistration,
+) (DeviceMap, error) {
+	strategy, err := registration.strategy.Resolve()
+	if err != nil {
+		return nil, err
+	}
+
+	registration.strategy = strategy
+
+	if strategy != spec.ResourceRegistrationStrategyGeneric {
+		if platform != info.PlatformNVML {
+			return nil, fmt.Errorf(
+				"GPU registration strategy %q is not supported on platform %q",
+				strategy, platform,
+			)
+		}
+
+		if config.Flags.MigStrategy == nil ||
+			*config.Flags.MigStrategy != spec.MigStrategyNone {
+			return nil, fmt.Errorf(
+				"GPU registration strategy %q requires migStrategy=none",
+				strategy,
+			)
+		}
+
+		if len(config.Sharing.TimeSlicing.Resources) != 0 ||
+			(config.Sharing.MPS != nil &&
+				len(config.Sharing.MPS.Resources) != 0) {
+			return nil, fmt.Errorf(
+				"GPU registration strategy %q does not support shared resources",
+				strategy,
+			)
+		}
+
+		if _, err := spec.NewResourceNameWithPrefix(registration.prefix, "gpu"); err != nil {
+			return nil, fmt.Errorf(
+				"invalid GPU registration prefix: %w", err,
+			)
+		}
+	}
+
 	newGPUDevice := newNvmlGPUDevice
 	if platform == info.PlatformWSL {
 		newGPUDevice = newWslAllGPUsDevice
@@ -52,6 +119,7 @@ func NewDeviceMap(devicelib device.Interface, config *spec.Config, platform info
 		migStrategy:         config.Flags.MigStrategy,
 		resources:           &config.Resources,
 		replicatedResources: config.Sharing.ReplicatedResources(),
+		registration:        registration,
 		newGPUDevice:        newGPUDevice,
 	}
 
@@ -106,31 +174,84 @@ func (b *deviceMapBuilder) buildDeviceMapFromConfigResources() (DeviceMap, error
 	return deviceMap, nil
 }
 
-// buildGPUDeviceMap builds a map of resource names to GPU devices
+// buildGPUDeviceMap builds a map of resource names to GPU devices.
 func (b *deviceMapBuilder) buildGPUDeviceMap() (DeviceMap, error) {
 	devices := make(DeviceMap)
+	seen := make(map[string]struct{})
 
 	err := b.VisitDevices(func(i int, gpu device.Device) error {
 		name, ret := gpu.GetName()
 		if ret != nvml.SUCCESS {
 			return fmt.Errorf("error getting product name for GPU: %v", ret)
 		}
+
 		migEnabled, err := gpu.IsMigEnabled()
 		if err != nil {
-			return fmt.Errorf("error checking if MIG is enabled on GPU: %v", err)
+			return fmt.Errorf("error checking if MIG is enabled on GPU: %w", err)
 		}
+
+		if b.registration.strategy != spec.ResourceRegistrationStrategyGeneric {
+			if migEnabled {
+				return fmt.Errorf(
+					"automatic resource registration is not supported for MIG-enabled GPU at index %d",
+					i,
+				)
+			}
+
+			index, deviceInfo := b.newGPUDevice(i, gpu)
+
+			dev, err := BuildDevice(index, deviceInfo)
+			if err != nil {
+				return fmt.Errorf("error building GPU at index %d: %w", i, err)
+			}
+
+			identity, err := gpuname.NormalizeGPUUUID(dev.ID)
+			if err != nil {
+				return fmt.Errorf("invalid GPU identity at index %d: %w", i, err)
+			}
+
+			if _, exists := seen[identity]; exists {
+				return fmt.Errorf("duplicate physical GPU UUID %q", dev.ID)
+			}
+
+			resourceName, err := resolveGPUResourceName(
+				b.registration,
+				name,
+				dev.ID,
+			)
+			if err != nil {
+				return fmt.Errorf(
+					"error resolving resource name for GPU %q: %w",
+					dev.ID, err,
+				)
+			}
+
+			devices.insert(resourceName, dev)
+			seen[identity] = struct{}{}
+
+			return nil
+		}
+
 		if migEnabled && *b.migStrategy != spec.MigStrategyNone {
 			return nil
 		}
+
 		for _, resource := range b.resources.GPUs {
 			if resource.Pattern.Matches(name) {
 				index, info := b.newGPUDevice(i, gpu)
 				return devices.setEntry(resource.Name, index, info)
 			}
 		}
-		return fmt.Errorf("GPU name '%v' does not match any resource patterns", name)
+
+		return fmt.Errorf(
+			"GPU name '%v' does not match any resource patterns",
+			name,
+		)
 	})
-	return devices, err
+	if err != nil {
+		return nil, err
+	}
+	return devices, nil
 }
 
 // buildMigDeviceMap builds a map of resource names to MIG devices

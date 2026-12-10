@@ -1,25 +1,3 @@
-#security-go:
-#  stage: security
-#
-#  image:
-#    name: "${GOVULNCHECK_IMAGE}"
-#    entrypoint: [""]
-#
-#  timeout: 20 minutes
-#
-#  cache:
-#    key: "govulncheck-${GO_VERSION}-${TARGET_ARCH}"
-#    paths:
-#      - .cache/go-build/
-#    policy: pull-push
-#
-#  script:
-#    - govulncheck -version
-#    - govulncheck ./...
-#
-#  allow_failure: false
-#
-
 security-image:
   stage: security
 
@@ -29,10 +7,17 @@ security-image:
 
   timeout: 20 minutes
 
-  dependencies: []
+  needs:
+    - job: build-image
+      artifacts: false
 
   variables:
     TRIVY_CACHE_DIR: "${CI_PROJECT_DIR}/.cache/trivy"
+
+    KUBERNETES_CPU_REQUEST: "500m"
+    KUBERNETES_CPU_LIMIT: "2"
+    KUBERNETES_MEMORY_REQUEST: "512Mi"
+    KUBERNETES_MEMORY_LIMIT: "2Gi"
 
   cache:
     key: "trivy-db-${TARGET_ARCH}"
@@ -43,6 +28,9 @@ security-image:
   before_script:
     - trivy --version
     - mkdir -p security-results
+    - |
+      : "${NEXUS_USER:?NEXUS_USER is missing}"
+      : "${NEXUS_PASSWORD:?NEXUS_PASSWORD is missing}"
     - export TRIVY_USERNAME="${NEXUS_USER}"
     - export TRIVY_PASSWORD="${NEXUS_PASSWORD}"
 
@@ -72,4 +60,7 @@ security-image:
     expire_in: 14 days
     paths:
       - security-results/
+
   allow_failure: false
+
+

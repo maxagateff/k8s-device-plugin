@@ -24,6 +24,18 @@ import (
 
 // NewTegraResourceManagers returns a set of ResourceManagers for tegra resources
 func NewTegraResourceManagers(config *spec.Config) ([]ResourceManager, error) {
+	discovery, err := config.GPUResourceDiscovery()
+	if err != nil {
+		return nil, fmt.Errorf("invalid GPU resource discovery: %w", err)
+	}
+
+	if discovery.Strategy != spec.ResourceRegistrationStrategyGeneric {
+		return nil, fmt.Errorf(
+			"GPU registration strategy %q is not supported on Tegra",
+			discovery.Strategy,
+		)
+	}
+
 	deviceMap, err := buildTegraDeviceMap(config)
 	if err != nil {
 		return nil, fmt.Errorf("error building Tegra device map: %v", err)

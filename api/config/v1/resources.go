@@ -31,16 +31,18 @@ type ResourcePattern string
 // ResourceName represents a valid resource name in Kubernetes
 type ResourceName string
 
-// Resource pairs a pattern matcher with a resource name.
+// Resource represents a mapping from a device pattern to a resource name.
 type Resource struct {
 	Pattern ResourcePattern `json:"pattern" yaml:"pattern"`
-	Name    ResourceName    `json:"name"    yaml:"name"`
+	Name    ResourceName    `json:"name" yaml:"name"`
 }
 
-// Resources lists full GPUs and MIG devices separately.
+// Resources lists full GPUs and MIG devices separately and configures
+// automatic registration of physical GPU resources.
 type Resources struct {
-	GPUs []Resource `json:"gpus"           yaml:"gpus"`
-	MIGs []Resource `json:"mig,omitempty"  yaml:"mig,omitempty"`
+	GPUs      []Resource         `json:"gpus" yaml:"gpus"`
+	MIGs      []Resource         `json:"mig,omitempty" yaml:"mig,omitempty"`
+	Discovery *ResourceDiscovery `json:"discovery,omitempty" yaml:"discovery,omitempty"`
 }
 
 // NewResourceName builds a resource name from the standard prefix and a name.

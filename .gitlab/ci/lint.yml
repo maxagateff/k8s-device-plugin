@@ -10,6 +10,11 @@ lint-go:
   variables:
     GOLANGCI_LINT_CACHE: "${CI_PROJECT_DIR}/.cache/golangci-lint"
 
+    KUBERNETES_CPU_REQUEST: "2"
+    KUBERNETES_CPU_LIMIT: "5"
+    KUBERNETES_MEMORY_REQUEST: "2Gi"
+    KUBERNETES_MEMORY_LIMIT: "4Gi"
+
   cache:
     key: "golangci-lint-${GO_VERSION}-${TARGET_ARCH}"
     paths:

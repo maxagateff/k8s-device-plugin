@@ -4,6 +4,13 @@
   image:
     name: "${GO_BASE_IMAGE}"
     entrypoint: [""]
+  variables:
+    KUBERNETES_CPU_REQUEST: "2"
+    KUBERNETES_CPU_LIMIT: "5"
+    KUBERNETES_MEMORY_REQUEST: "2Gi"
+    KUBERNETES_MEMORY_LIMIT: "4Gi"
+
+
 
   timeout: 30 minutes
 

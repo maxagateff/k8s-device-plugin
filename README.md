@@ -1,6 +1,185 @@
 # NVIDIA device plugin for Kubernetes
 
 
+
+## About this fork
+
+This repository is an independently maintained fork of the
+[NVIDIA Kubernetes Device Plugin](https://github.com/NVIDIA/k8s-device-plugin),
+focused on extending GPU resource management for heterogeneous Kubernetes
+clusters and machine learning infrastructure.
+
+The primary goal of this project is to provide deterministic, hardware-aware
+GPU resource registration and allocation while preserving the upstream NVIDIA
+Device Plugin architecture and maintaining backward compatibility.
+
+### Key Features
+
+- **Automatic GPU Discovery** — dynamically discover physical NVIDIA GPUs
+  through NVML without maintaining a predefined database of GPU models.
+- **Model-Based Registration** — expose GPUs as Kubernetes extended resources
+  based on their driver-reported product names.
+- **UUID-Based Registration** — expose individual physical GPUs as dedicated
+  Kubernetes extended resources using their unique hardware identifiers.
+- **Custom Resource Domains** — configure Kubernetes extended resource
+  namespaces according to infrastructure requirements.
+- **Deterministic Resource Naming** — generate consistent, validated resource
+  names and resource-scoped Unix sockets.
+- **Exclusive GPU Allocation** — assign each discovered physical GPU to a
+  single resource pool in automatic registration modes.
+- **GPU Feature Discovery Integration** — generate resource-specific inventory
+  labels and handle heterogeneous GPU configurations.
+- **Platform Validation** — explicitly reject unsupported hardware platforms,
+  discovery backends, and resource sharing configurations.
+- **Backward Compatibility** — retain the standard NVIDIA resource
+  registration behavior as the default configuration.
+
+### GPU Resource Registration Strategies
+
+The plugin introduces three mutually exclusive registration strategies:
+
+| Strategy | Description | Example Resource |
+|----------|-------------|------------------|
+| `generic` | Standard upstream NVIDIA registration (default) | `nvidia.com/gpu` |
+| `model` | Registration by GPU product name | `gpu.example.com/rtx-3060-ti` |
+| `uuid` | Registration by physical GPU UUID | `gpu.example.com/gpu-c0a1bd7d-9471-1ea3-0e5d-fbaead894758` |
+
+Each physical GPU is registered under a single resource pool when using
+automatic registration. Model-based and UUID-based resources are not
+advertised simultaneously for the same device.
+
+#### Model-Based Registration
+
+```yaml
+version: v1
+
+flags:
+  migStrategy: none
+  plugin:
+    deviceIDStrategy: uuid
+
+resources:
+  discovery:
+    strategy: model
+    resourcePrefix: gpu.example.com
+```
+
+For a heterogeneous node containing different NVIDIA GPU models, the
+expected Kubernetes allocatable resources would be:
+
+```yaml
+allocatable:
+  gpu.example.com/rtx-3060-ti: "1"
+  gpu.example.com/gtx-1660-super: "1"
+```
+
+Workloads can request a specific GPU model directly through the standard
+Kubernetes resource allocation mechanism:
+
+```yaml
+resources:
+  limits:
+    gpu.example.com/rtx-3060-ti: 1
+```
+
+#### UUID-Based Registration
+
+```yaml
+version: v1
+
+flags:
+  migStrategy: none
+  plugin:
+    deviceIDStrategy: uuid
+
+resources:
+  discovery:
+    strategy: uuid
+    resourcePrefix: gpu.example.com
+```
+
+This strategy allows workloads to request a specific physical GPU
+independently of its enumeration index.
+
+```yaml
+resources:
+  limits:
+    gpu.example.com/gpu-c0a1bd7d-9471-1ea3-0e5d-fbaead894758: 1
+```
+
+Resource registration strategy is independent of the upstream
+`deviceIDStrategy`, which controls how allocated device identifiers are
+passed to the container runtime.
+
+### Compatibility
+
+The project is designed for heterogeneous NVIDIA GPU infrastructure,
+including consumer, workstation, and data center GPUs.
+
+| Feature | Generic | Model | UUID |
+|---------|---------|-------|------|
+| Exclusive physical GPU allocation | Yes | Yes | Yes |
+| Automatic model-based registration | No | Yes | No |
+| Automatic UUID-based registration | No | No | Yes |
+| Custom resource domains | No | Yes | Yes |
+| GPU Feature Discovery | Upstream | Extended | Extended |
+| NVIDIA MIG | Upstream | Not supported | Not supported |
+| CUDA MPS | Upstream | Not supported | Not supported |
+| CUDA Time-Slicing | Upstream | Not supported | Not supported |
+| WSL and Tegra | Upstream | Not supported | Not supported |
+
+Automatic registration currently targets Linux-based NVML environments
+with exclusive physical GPU allocation and `migStrategy: none`.
+
+GPU memory partitioning, compute partitioning, and shared GPU access
+remain within the scope of the existing NVIDIA mechanisms. This project
+does not introduce a custom VRAM allocator, memory enforcement layer,
+or Kubernetes scheduler.
+
+### Project Principles
+
+- Preserve upstream NVIDIA functionality wherever possible.
+- Use driver-reported hardware information as the source of truth.
+- Avoid hardcoded GPU model databases and hardware-specific assumptions.
+- Integrate with the native Kubernetes Device Plugin API.
+- Avoid additional schedulers, controllers, and distributed state
+  for GPU resource registration.
+- Prioritize allocation correctness, reliability, and maintainability.
+- Target multi-node and highly available Kubernetes environments.
+- Target Linux AMD64 and ARM64 architectures.
+
+### Development Status
+
+The automatic GPU resource registration implementation is currently
+undergoing release hardening, regression testing, and compatibility
+validation.
+
+Multi-node Kubernetes deployments, high-availability environments,
+multi-architecture builds, and hardware-specific runtime integration
+require further validation before the first stable release.
+
+> [!WARNING]
+> Changing resource registration strategies on nodes with active GPU
+> workloads may affect Kubernetes device allocation state. Drain GPU
+> workloads before changing resource names or registration strategies.
+
+### Upstream Attribution
+
+This project is based on the NVIDIA Kubernetes Device Plugin and retains
+its Apache 2.0 license and original copyright notices.
+
+This fork is independently maintained and is not an official NVIDIA
+product. Fork-specific changes and issues are maintained through
+[this repository](https://github.com/maxagateff/k8s-device-plugin).
+
+The original upstream documentation is retained below for reference.
+Fork-specific behavior and compatibility restrictions described above
+take precedence where applicable.
+
+---
+
+
+
 ## Table of Contents
 
 - [About](#about)

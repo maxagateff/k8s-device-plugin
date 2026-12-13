@@ -9,7 +9,7 @@
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY Type, either express or implied.
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
@@ -24,19 +24,18 @@ import (
 
 	"github.com/NVIDIA/go-nvml/pkg/nvml"
 	"k8s.io/klog/v2"
+
+	spec "github.com/maxagateff/k8s-device-plugin/api/config/v1"
 )
 
 const (
-	// envDisableHealthChecks defines the environment variable that is checked to determine whether healthchecks
-	// should be disabled. If this envvar is set to "all" or contains the string "xids", healthchecks are
-	// disabled entirely. If set, the envvar is treated as a comma-separated list of Xids to ignore. Note that
-	// this is in addition to the Application errors that are already ignored.
+	// envDisableHealthChecks defines the environment variable used to disable
+	// health checks. The values "all" and "xids" disable all XID checks.
+	// Individual XIDs can be disabled using a comma-separated list.
 	envDisableHealthChecks = "DP_DISABLE_HEALTHCHECKS"
-	// envEnableHealthChecks defines the environment variable that is checked to
-	// determine which XIDs should be explicitly enabled. XIDs specified here
-	// override the ones specified in the `DP_DISABLE_HEALTHCHECKS`.
-	// Note that this also allows individual XIDs to be selected when ALL XIDs
-	// are disabled.
+
+	// envEnableHealthChecks defines the environment variable used to explicitly
+	// enable XIDs, overriding disabled XIDs.
 	envEnableHealthChecks = "DP_ENABLE_HEALTHCHECKS"
 )
 
@@ -47,32 +46,56 @@ type placedDevice struct {
 
 func groupByParent(devices []placedDevice) map[string][]*Device {
 	grouped := make(map[string][]*Device)
+
 	for _, d := range devices {
 		grouped[d.parentUUID] = append(grouped[d.parentUUID], d.device)
 	}
+
 	return grouped
 }
 
 func matchesMigEvent(deviceGI, deviceCI, eventGI, eventCI uint32) bool {
 	giMatches := eventGI == nvml.GPU_INSTANCE_ID_ANY || deviceGI == eventGI
 	ciMatches := eventCI == nvml.COMPUTE_INSTANCE_ID_ANY || deviceCI == eventCI
+
 	return giMatches && ciMatches
 }
 
-// CheckHealth performs health checks on a set of devices, writing to the 'unhealthy' channel with any unhealthy devices
+// reportUnhealthy publishes a health event unless monitoring has stopped.
+func reportUnhealthy(stop <-chan any, unhealthy chan<- *Device, device *Device) bool {
+	select {
+	case <-stop:
+		return false
+	case unhealthy <- device:
+		return true
+	}
+}
+
+// checkHealth performs health checks on a set of devices, writing any
+// unhealthy devices to the unhealthy channel.
 func (r *nvmlResourceManager) checkHealth(stop <-chan any, devices Devices, unhealthy chan<- *Device) error {
 	xids := getDisabledHealthCheckXids()
+
 	if xids.IsAllDisabled() {
 		return nil
 	}
 
 	ret := r.nvml.Init()
 	if ret != nvml.SUCCESS {
-		if *r.config.Flags.FailOnInitError {
+		discovery, err := r.config.Resources.Discovery.Resolve()
+		if err != nil {
+			return err
+		}
+
+		if discovery.Strategy != spec.ResourceRegistrationStrategyGeneric ||
+			(r.config.Flags.FailOnInitError != nil &&
+				*r.config.Flags.FailOnInitError) {
 			return fmt.Errorf("failed to initialize NVML: %v", ret)
 		}
+
 		return nil
 	}
+
 	defer func() {
 		ret := r.nvml.Shutdown()
 		if ret != nvml.SUCCESS {
@@ -86,6 +109,7 @@ func (r *nvmlResourceManager) checkHealth(stop <-chan any, devices Devices, unhe
 	if ret != nvml.SUCCESS {
 		return fmt.Errorf("failed to create event set: %v", ret)
 	}
+
 	defer func() {
 		_ = eventSet.Free()
 	}()
@@ -94,47 +118,90 @@ func (r *nvmlResourceManager) checkHealth(stop <-chan any, devices Devices, unhe
 	deviceIDToGiMap := make(map[string]uint32)
 	deviceIDToCiMap := make(map[string]uint32)
 
-	eventMask := uint64(nvml.EventTypeXidCriticalError | nvml.EventTypeDoubleBitEccError | nvml.EventTypeSingleBitEccError)
+	eventMask := uint64(
+		nvml.EventTypeXidCriticalError |
+			nvml.EventTypeDoubleBitEccError |
+			nvml.EventTypeSingleBitEccError,
+	)
+
 	for _, d := range devices {
 		uuid, gi, ci, err := r.getDevicePlacement(d)
 		if err != nil {
-			klog.Warningf("Could not determine device placement for %v: %v; Marking it unhealthy.", d.ID, err)
-			unhealthy <- d
+			klog.Warningf(
+				"Could not determine device placement for %v: %v; marking it unhealthy",
+				d.ID, err,
+			)
+
+			if !reportUnhealthy(stop, unhealthy, d) {
+				return nil
+			}
+
 			continue
 		}
+
 		deviceIDToGiMap[d.ID] = gi
 		deviceIDToCiMap[d.ID] = ci
-		placedDevices = append(placedDevices, placedDevice{parentUUID: uuid, device: d})
+
+		placedDevices = append(placedDevices, placedDevice{
+			parentUUID: uuid,
+			device:     d,
+		})
 	}
+
 	parentToDeviceMap := groupByParent(placedDevices)
 
 	for parentUUID, subdevices := range parentToDeviceMap {
 		gpu, ret := r.nvml.DeviceGetHandleByUUID(parentUUID)
 		if ret != nvml.SUCCESS {
-			klog.Infof("unable to get device handle from UUID: %v; marking it as unhealthy", ret)
+			klog.Infof(
+				"Unable to get device handle for UUID %v: %v; marking it unhealthy",
+				parentUUID, ret,
+			)
+
 			for _, d := range subdevices {
-				unhealthy <- d
+				if !reportUnhealthy(stop, unhealthy, d) {
+					return nil
+				}
 			}
+
 			continue
 		}
 
 		supportedEvents, ret := gpu.GetSupportedEventTypes()
 		if ret != nvml.SUCCESS {
-			klog.Infof("unable to determine the supported events for %v: %v; marking it as unhealthy", parentUUID, ret)
+			klog.Infof(
+				"Unable to determine supported events for %v: %v; marking it unhealthy",
+				parentUUID, ret,
+			)
+
 			for _, d := range subdevices {
-				unhealthy <- d
+				if !reportUnhealthy(stop, unhealthy, d) {
+					return nil
+				}
 			}
+
 			continue
 		}
 
 		ret = gpu.RegisterEvents(eventMask&supportedEvents, eventSet)
+
 		switch {
 		case ret == nvml.ERROR_NOT_SUPPORTED:
-			klog.Warningf("Device %v is too old to support healthchecking.", parentUUID)
+			klog.Warningf(
+				"Device %v is too old to support health checking",
+				parentUUID,
+			)
+
 		case ret != nvml.SUCCESS:
-			klog.Infof("Marking device %v as unhealthy: %v", parentUUID, ret)
+			klog.Infof(
+				"Marking device %v as unhealthy: %v",
+				parentUUID, ret,
+			)
+
 			for _, d := range subdevices {
-				unhealthy <- d
+				if !reportUnhealthy(stop, unhealthy, d) {
+					return nil
+				}
 			}
 		}
 	}
@@ -147,19 +214,32 @@ func (r *nvmlResourceManager) checkHealth(stop <-chan any, devices Devices, unhe
 		}
 
 		e, ret := eventSet.Wait(5000)
+
 		if ret == nvml.ERROR_TIMEOUT {
 			continue
 		}
+
 		if ret != nvml.SUCCESS {
-			klog.Infof("Error waiting for event: %v; Marking all devices as unhealthy", ret)
+			klog.Infof(
+				"Error waiting for event: %v; marking all devices unhealthy",
+				ret,
+			)
+
 			for _, d := range devices {
-				unhealthy <- d
+				if !reportUnhealthy(stop, unhealthy, d) {
+					return nil
+				}
 			}
+
 			continue
 		}
 
 		if e.EventType != nvml.EventTypeXidCriticalError {
-			klog.Infof("Skipping non-nvmlEventTypeXidCriticalError event: %+v", e)
+			klog.Infof(
+				"Skipping non-nvmlEventTypeXidCriticalError event: %+v",
+				e,
+			)
+
 			continue
 		}
 
@@ -169,19 +249,32 @@ func (r *nvmlResourceManager) checkHealth(stop <-chan any, devices Devices, unhe
 		}
 
 		klog.Infof("Processing event %+v", e)
+
 		eventUUID, ret := e.Device.GetUUID()
 		if ret != nvml.SUCCESS {
-			// If we cannot reliably determine the device UUID, we mark all devices as unhealthy.
-			klog.Infof("Failed to determine uuid for event %v: %v; Marking all devices as unhealthy.", e, ret)
+			// If the device UUID cannot be determined reliably,
+			// mark all devices as unhealthy.
+			klog.Infof(
+				"Failed to determine UUID for event %v: %v; marking all devices unhealthy",
+				e, ret,
+			)
+
 			for _, d := range devices {
-				unhealthy <- d
+				if !reportUnhealthy(stop, unhealthy, d) {
+					return nil
+				}
 			}
+
 			continue
 		}
 
 		ds, exists := parentToDeviceMap[eventUUID]
 		if !exists {
-			klog.Infof("Ignoring event for unexpected device: %v", eventUUID)
+			klog.Infof(
+				"Ignoring event for unexpected device: %v",
+				eventUUID,
+			)
+
 			continue
 		}
 
@@ -189,195 +282,231 @@ func (r *nvmlResourceManager) checkHealth(stop <-chan any, devices Devices, unhe
 			if d.IsMigDevice() {
 				gi := deviceIDToGiMap[d.ID]
 				ci := deviceIDToCiMap[d.ID]
-				if !matchesMigEvent(gi, ci, e.GpuInstanceId, e.ComputeInstanceId) {
+
+				if !matchesMigEvent(
+					gi,
+					ci,
+					e.GpuInstanceId,
+					e.ComputeInstanceId,
+				) {
 					continue
 				}
-				klog.Infof("Event for mig device %v (gi=%v, ci=%v)", d.ID, gi, ci)
+
+				klog.Infof(
+					"Event for MIG device %v (gi=%v, ci=%v)",
+					d.ID, gi, ci,
+				)
 			}
 
-			klog.Infof("XidCriticalError: Xid=%d on Device=%s; marking device as unhealthy.", e.EventData, d.ID)
-			unhealthy <- d
+			klog.Infof(
+				"XidCriticalError: Xid=%d on Device=%s; marking device unhealthy",
+				e.EventData, d.ID,
+			)
+
+			if !reportUnhealthy(stop, unhealthy, d) {
+				return nil
+			}
 		}
 	}
 }
 
 const allXIDs = 0
 
-// disabledXIDs stores a map of explicitly disabled XIDs.
-// The special XID `allXIDs` indicates that all XIDs are disabled, but does
-// allow for specific XIDs to be enabled even if this is the case.
+// disabledXIDs stores explicitly disabled XIDs.
+// The special XID allXIDs indicates that all XIDs are disabled,
+// while allowing individual XIDs to be explicitly enabled.
 type disabledXIDs map[uint64]bool
 
-// Disabled returns whether XID-based health checks are disabled.
-// These are considered if all XIDs have been disabled AND no other XIDs have
-// been explcitly enabled.
+// IsAllDisabled returns whether all XID-based health checks are disabled.
 func (h disabledXIDs) IsAllDisabled() bool {
 	if allDisabled, ok := h[allXIDs]; !ok || !allDisabled {
-		// At this point we wither have explicitly disabled XIDs or explicitly
-		// enabled XIDs. Since ANY XID that's not specified is assumed enabled, we
-		// return here.
 		return false
 	}
-	// An XID the caller enabled explicitly is still checked for, even with
-	// every other one disabled, so the health checks as a whole are not off.
-	// getDisabledHealthCheckXids records such an XID as a false entry.
+
+	// Explicitly enabled XIDs must still be checked even when
+	// all other XIDs are disabled.
 	for xid, disabled := range h {
 		if xid != allXIDs && !disabled {
 			return false
 		}
 	}
+
 	return true
 }
 
-// IsDisabled checks whether the specified XID has been explicitly disalbled.
-// An XID is considered disabled if it has been explicitly disabled, or all XIDs
-// have been disabled.
+// IsDisabled returns whether the specified XID is disabled.
 func (h disabledXIDs) IsDisabled(xid uint64) bool {
-	// Handle the case where enabled=all.
+	// Handle the case where all XIDs are explicitly enabled.
 	if explicitAll, ok := h[allXIDs]; ok && !explicitAll {
 		return false
 	}
-	// Handle the case where the XID has been specifically enabled (or disabled)
+
+	// Handle explicitly enabled or disabled XIDs.
 	if disabled, ok := h[xid]; ok {
 		return disabled
 	}
-	// An XID nobody named is disabled exactly when all XIDs are. Asking
-	// IsAllDisabled here would make such an XID checked for as soon as some
-	// other XID is enabled by name.
+
+	// An unspecified XID inherits the global disabled state.
 	return h[allXIDs]
 }
 
 // getDisabledHealthCheckXids returns the XIDs that should be ignored.
-// Here we combine the following (in order of precedence):
-// * A list of explicitly disabled XIDs (including all XIDs)
-// * A list of hardcoded disabled XIDs
-// * A list of explicitly enabled XIDs (including all XIDs)
-//
-// Note that if an XID is explicitly enabled, this takes precedence over it
-// having been disabled either explicitly or implicitly.
+// Explicitly enabled XIDs take precedence over explicitly or implicitly
+// disabled XIDs.
 func getDisabledHealthCheckXids() disabledXIDs {
 	disabled := newHealthCheckXIDs(
-		// TODO: We should not read the envvar here directly, but instead
-		// "upgrade" this to a top-level config option.
-		strings.Split(strings.ToLower(os.Getenv(envDisableHealthChecks)), ",")...,
-	)
-	enabled := newHealthCheckXIDs(
-		// TODO: We should not read the envvar here directly, but instead
-		// "upgrade" this to a top-level config option.
-		strings.Split(strings.ToLower(os.Getenv(envEnableHealthChecks)), ",")...,
+		strings.Split(
+			strings.ToLower(os.Getenv(envDisableHealthChecks)),
+			",",
+		)...,
 	)
 
-	// Add the list of hardcoded disabled (ignored) XIDs:
-	// FIXME: formalize the full list and document it.
+	enabled := newHealthCheckXIDs(
+		strings.Split(
+			strings.ToLower(os.Getenv(envEnableHealthChecks)),
+			",",
+		)...,
+	)
+
+	// Application errors that should not mark the GPU unhealthy.
 	// https://docs.nvidia.com/deploy/xid-errors/latest/analyzing-xid-catalog.html
-	// Application errors: the GPU should still be healthy
 	ignoredXids := []uint64{
 		13, // Graphics Engine Exception
 		31, // GPU memory page fault
 		32, // PBDMA Error
 		43, // GPU stopped processing
-		45, // Preemptive cleanup, due to previous errors
+		45, // Preemptive cleanup due to previous errors
 		68, // Video processor exception
 		69, // Graphics Engine Class Error
 	}
+
 	for _, ignored := range ignoredXids {
 		disabled[ignored] = true
 	}
 
-	// Explicitly ENABLE specific XIDs,
-	for enabled := range enabled {
-		disabled[enabled] = false
+	for xid := range enabled {
+		disabled[xid] = false
 	}
+
 	return disabled
 }
 
-// newHealthCheckXIDs converts a list of Xids to a healthCheckXIDs map.
-// Special xid values 'all' and 'xids' return a special map that matches all
-// xids.
-// For other xids, these are converted to a uint64 values with invalid values
-// being ignored.
+// newHealthCheckXIDs converts a list of XIDs into a disabledXIDs map.
+// The special values "all" and "xids" match all XIDs.
+// Invalid values are ignored.
 func newHealthCheckXIDs(xids ...string) disabledXIDs {
 	output := make(disabledXIDs)
+
 	for _, xid := range xids {
 		trimmed := strings.TrimSpace(xid)
+
 		if trimmed == "all" || trimmed == "xids" {
-			// TODO: We should have a different type for "all" and "all-except"
 			return disabledXIDs{allXIDs: true}
 		}
+
 		if trimmed == "" {
 			continue
 		}
+
 		id, err := strconv.ParseUint(trimmed, 10, 64)
 		if err != nil {
-			klog.Infof("Ignoring malformed Xid value %v: %v", trimmed, err)
+			klog.Infof(
+				"Ignoring malformed XID value %v: %v",
+				trimmed, err,
+			)
+
 			continue
 		}
 
 		output[id] = true
 	}
+
 	return output
 }
 
 // getDevicePlacement returns the placement of the specified device.
-// For a MIG device the placement is defined by the 3-tuple <parent UUID, GI, CI>
-// For a full device the returned 3-tuple is the device's uuid and 0xFFFFFFFF for the other two elements.
+// MIG device placement consists of the parent UUID, GI, and CI.
+// Full devices return their UUID and 0xFFFFFFFF for both instance IDs.
 func (r *nvmlResourceManager) getDevicePlacement(d *Device) (string, uint32, uint32, error) {
 	if !d.IsMigDevice() {
 		return d.GetUUID(), 0xFFFFFFFF, 0xFFFFFFFF, nil
 	}
+
 	return r.getMigDeviceParts(d)
 }
 
-// getMigDeviceParts returns the parent GI and CI ids of the MIG device.
+// getMigDeviceParts returns the parent UUID, GPU instance ID,
+// and compute instance ID of a MIG device.
 func (r *nvmlResourceManager) getMigDeviceParts(d *Device) (string, uint32, uint32, error) {
 	if !d.IsMigDevice() {
 		return "", 0, 0, fmt.Errorf("cannot get GI and CI of full device")
 	}
 
 	uuid := d.GetUUID()
-	// For older driver versions, the call to DeviceGetHandleByUUID will fail for MIG devices.
+
+	// Older driver versions may not support looking up MIG devices by UUID.
 	mig, ret := r.nvml.DeviceGetHandleByUUID(uuid)
 	if ret != nvml.SUCCESS {
-		// Fall back to parsing the legacy MIG UUID format (MIG-GPU-<parent-uuid>/<gi>/<ci>).
-		// Modern drivers assign opaque MIG UUIDs that carry no placement information,
-		// so if parsing fails the NVML error above must not be masked: it is the
-		// actual reason the device placement could not be determined.
+		// Fall back to the legacy MIG-GPU-<parent-uuid>/<gi>/<ci> format.
+		// Modern opaque MIG UUIDs do not contain placement information.
 		parentUUID, gi, ci, err := parseMigDeviceUUID(uuid)
 		if err != nil {
-			return "", 0, 0, fmt.Errorf("failed to get MIG device handle for %s: %s; %w", uuid, nvml.ErrorString(ret), err)
+			return "", 0, 0, fmt.Errorf(
+				"failed to get MIG device handle for %s: %s; %w",
+				uuid, nvml.ErrorString(ret), err,
+			)
 		}
+
 		return parentUUID, gi, ci, nil
 	}
+
 	parentHandle, ret := mig.GetDeviceHandleFromMigDeviceHandle()
 	if ret != nvml.SUCCESS {
-		return "", 0, 0, fmt.Errorf("failed to get parent device handle: %v", ret)
+		return "", 0, 0, fmt.Errorf(
+			"failed to get parent device handle: %v",
+			ret,
+		)
 	}
 
 	parentUUID, ret := parentHandle.GetUUID()
 	if ret != nvml.SUCCESS {
-		return "", 0, 0, fmt.Errorf("failed to get parent uuid: %v", ret)
+		return "", 0, 0, fmt.Errorf(
+			"failed to get parent UUID: %v",
+			ret,
+		)
 	}
+
 	gi, ret := mig.GetGpuInstanceId()
 	if ret != nvml.SUCCESS {
-		return "", 0, 0, fmt.Errorf("failed to get GPU Instance ID: %v", ret)
+		return "", 0, 0, fmt.Errorf(
+			"failed to get GPU Instance ID: %v",
+			ret,
+		)
 	}
 
 	ci, ret := mig.GetComputeInstanceId()
 	if ret != nvml.SUCCESS {
-		return "", 0, 0, fmt.Errorf("failed to get Compute Instance ID: %v", ret)
+		return "", 0, 0, fmt.Errorf(
+			"failed to get Compute Instance ID: %v",
+			ret,
+		)
 	}
-	//nolint:gosec  // We know that the values returned from Get*InstanceId are within the valid uint32 range.
+
+	//nolint:gosec // NVML instance IDs are within the valid uint32 range.
 	return parentUUID, uint32(gi), uint32(ci), nil
 }
 
-// parseMigDeviceUUID splits the MIG device UUID into the parent device UUID and ci and gi
+// parseMigDeviceUUID extracts the parent UUID, GI, and CI
+// from a legacy MIG device UUID.
 func parseMigDeviceUUID(mig string) (string, uint32, uint32, error) {
 	tokens := strings.SplitN(mig, "-", 2)
+
 	if len(tokens) != 2 || tokens[0] != "MIG" {
 		return "", 0, 0, fmt.Errorf("unable to parse UUID as MIG device")
 	}
 
 	tokens = strings.SplitN(tokens[1], "/", 3)
+
 	if len(tokens) != 3 || !strings.HasPrefix(tokens[0], "GPU-") {
 		return "", 0, 0, fmt.Errorf("unable to parse UUID as MIG device")
 	}
@@ -400,6 +529,7 @@ func toUint32(s string) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	//nolint:gosec  // Since we parse s with a 32-bit size this will not overflow.
+
+	//nolint:gosec // Parsing with a 32-bit size prevents overflow.
 	return uint32(u), nil
 }

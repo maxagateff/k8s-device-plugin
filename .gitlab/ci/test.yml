@@ -1,14 +1,11 @@
 .go-test-base:
   stage: test
+  needs:
+    - []
 
   image:
     name: "${GO_BASE_IMAGE}"
     entrypoint: [""]
-  variables:
-    KUBERNETES_CPU_REQUEST: "2"
-    KUBERNETES_CPU_LIMIT: "5"
-    KUBERNETES_MEMORY_REQUEST: "2Gi"
-    KUBERNETES_MEMORY_LIMIT: "4Gi"
 
 
 
@@ -31,6 +28,13 @@ unit-tests:
   extends:
     - .go-test-base
 
+  variables:
+    KUBERNETES_CPU_REQUEST: "1"
+    KUBERNETES_CPU_LIMIT: "2"
+    KUBERNETES_MEMORY_REQUEST: "1Gi"
+    KUBERNETES_MEMORY_LIMIT: "4Gi"
+
+
   script:
     - |
       go test -v -count=1 -coverprofile=test-results/coverage.out ./...
@@ -47,6 +51,13 @@ unit-tests:
 race-tests:
   extends:
     - .go-test-base
+
+  variables:
+    KUBERNETES_CPU_REQUEST: "1"
+    KUBERNETES_CPU_LIMIT: "2"
+    KUBERNETES_MEMORY_REQUEST: "2Gi"
+    KUBERNETES_MEMORY_LIMIT: "4Gi"
+
 
   script:
     - go test -race -count=1 ./...

@@ -1,0 +1,90 @@
+hardware-e2e:
+  stage: e2e
+
+  image:
+    name: "${E2E_CI_IMAGE}"
+    entrypoint: [""]
+
+  tags:
+    - gpu-e2e
+
+  timeout: 90 minutes
+
+  interruptible: false
+  retry: 0
+
+  resource_group: gpu-hardware-e2e
+
+  environment:
+    name: gpu-hardware-e2e
+    deployment_tier: testing
+
+  needs:
+    - job: lint-go
+      artifacts: false
+
+    - job: unit-tests
+      artifacts: false
+
+    - job: race-tests
+      artifacts: false
+
+    - job: sonarqube-check
+      artifacts: false
+
+    - job: build-image
+      artifacts: false
+
+    - job: helm-lint
+      artifacts: false
+
+    - job: security-image
+      artifacts: false
+
+  variables:
+    RUNNER_SCRIPT_TIMEOUT: "60m"
+    RUNNER_AFTER_SCRIPT_TIMEOUT: "25m"
+
+    KUBERNETES_CPU_REQUEST: "250m"
+    KUBERNETES_CPU_LIMIT: "1"
+    KUBERNETES_MEMORY_REQUEST: "256Mi"
+    KUBERNETES_MEMORY_LIMIT: "1Gi"
+
+  before_script:
+    - |
+      : "${GPU_E2E_KUBECONFIG:?GPU_E2E_KUBECONFIG is required}"
+      test -f "${GPU_E2E_KUBECONFIG}"
+      export KUBECONFIG="${GPU_E2E_KUBECONFIG}"
+
+    - helm version --short
+    - kubectl version --client
+    - regctl version
+    - jq --version
+    - bash -n tests/e2e/run.sh
+
+  script:
+    - bash tests/e2e/run.sh run
+
+  after_script:
+    - |
+      if [ -n "${GPU_E2E_KUBECONFIG:-}" ] &&
+         [ -f "${GPU_E2E_KUBECONFIG}" ]; then
+
+        export KUBECONFIG="${GPU_E2E_KUBECONFIG}"
+
+        bash tests/e2e/run.sh cleanup
+      fi
+
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - test-results/e2e/
+
+
+  rules:
+    - if: '$GPU_E2E_ENABLED == "true" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH'
+      when: manual
+      allow_failure: false
+
+    - when: never

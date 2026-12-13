@@ -221,6 +221,7 @@ nfd:
           - vendor
 
 mps:
+  enabled: true
   # root specifies the location where files and folders for managing MPS will
   # be created. This includes a daemon-specific /dev/shm and pipe and log
   # directories.
@@ -263,3 +264,16 @@ cdi:
   # This is specified as a comma-separated list of strings.
   # @schema type:[string, null]
   featureFlags: null
+
+# Optional hardware allocation tests executed by helm test.
+hardwareTests:
+  enabled: false
+  image: ""
+  # Maps Kubernetes extended resource names to expected physical GPU UUIDs.
+  # @schema additionalProperties: {type: string}
+  devices: {}
+
+rbac:
+  # Create the ClusterRole and ClusterRoleBinding required by the plugin
+  # Disable when RBAC resources are provisioned externally
+  create: true

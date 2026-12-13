@@ -253,6 +253,7 @@ spec:
           hostPath:
             path: /var/lib/kubelet/device-plugins
             type: Directory
+        {{- if .Values.mps.enabled }}
         - name: mps-root
           hostPath:
             path: {{ .Values.mps.root }}
@@ -260,6 +261,7 @@ spec:
         - name: mps-shm
           hostPath:
             path: {{ .Values.mps.root }}/shm
+        {{- end }}
         {{- if typeIs "string" .Values.nvidiaDriverRoot }}
         - name: driver-root
           hostPath:

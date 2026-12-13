@@ -20,7 +20,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	_ "crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -73,16 +72,29 @@ type nvidiaDevicePlugin struct {
 	cdiHandler          cdi.Interface
 	cdiAnnotationPrefix string
 
-	socket string
-	server *grpc.Server
-	health chan *rm.Device
-	stop   chan any
+	socket      string
+	server      *grpc.Server
+	serveDone   chan struct{}
+	health      chan *rm.Device
+	healthState *deviceHealthState
+	healthDone  chan struct{}
+	stop        chan any
 
 	imexChannels imex.Channels
 
 	mps mpsOptions
 }
 
+func (plugin *nvidiaDevicePlugin) initialize() {
+	plugin.server = grpc.NewServer(grpc.WaitForHandlers(true))
+	plugin.health = make(chan *rm.Device)
+	plugin.stop = make(chan any)
+	plugin.healthState = newDeviceHealthState()
+	plugin.healthDone = nil
+	plugin.serveDone = nil
+}
+
+// start
 // devicePluginForResource creates a device plugin for the specified resource.
 func (o *options) devicePluginForResource(ctx context.Context, resourceManager rm.ResourceManager) (Interface, error) {
 	mpsOptions, err := o.getMPSOptions(resourceManager)
@@ -170,25 +182,42 @@ func (plugin *nvidiaDevicePlugin) removeStaleSockets() {
 
 // Verifies if a socket is stale: if nothing is listening on the socket
 func isStaleSocket(socket string) bool {
+	info, err := os.Lstat(socket)
+	if err != nil || info.Mode()&os.ModeSocket == 0 {
+		return false
+	}
+
 	conn, err := net.DialTimeout("unix", socket, time.Second)
 	if err == nil {
 		conn.Close()
 		return false
 	}
+
 	return errors.Is(err, syscall.ECONNREFUSED)
 }
-
-func (plugin *nvidiaDevicePlugin) initialize() {
-	plugin.server = grpc.NewServer([]grpc.ServerOption{}...)
-	plugin.health = make(chan *rm.Device)
-	plugin.stop = make(chan any)
-}
-
 func (plugin *nvidiaDevicePlugin) cleanup() {
+	if plugin == nil || plugin.server == nil {
+		return
+	}
+
 	close(plugin.stop)
+
+	plugin.server.Stop()
+
+	if plugin.serveDone != nil {
+		<-plugin.serveDone
+	}
+
+	if plugin.healthDone != nil {
+		<-plugin.healthDone
+	}
+
 	plugin.server = nil
 	plugin.health = nil
 	plugin.stop = nil
+	plugin.healthState = nil
+	plugin.healthDone = nil
+	plugin.serveDone = nil
 }
 
 // Devices returns the full set of devices associated with the plugin.
@@ -198,103 +227,92 @@ func (plugin *nvidiaDevicePlugin) Devices() rm.Devices {
 
 // Start starts the gRPC server, registers the device plugin with the Kubelet,
 // and starts the device healthchecks.
+// Start starts the gRPC server, registers the device plugin with kubelet,
+// and starts device health monitoring.
 func (plugin *nvidiaDevicePlugin) Start(kubeletSocket string) error {
-	plugin.initialize()
+	if plugin.server != nil {
+		return fmt.Errorf("device plugin is already initialized")
+	}
+
+	discovery, err := plugin.config.Resources.Discovery.Resolve()
+	if err != nil {
+		return err
+	}
 
 	if err := plugin.mps.waitForDaemon(); err != nil {
 		return fmt.Errorf("error waiting for MPS daemon: %w", err)
 	}
 
-	err := plugin.Serve()
-	if err != nil {
-		klog.Errorf("Could not start device plugin for '%s': %s", plugin.rm.Resource(), err)
+	plugin.initialize()
+
+	if err := plugin.Serve(); err != nil {
 		plugin.cleanup()
-		return err
+		return fmt.Errorf("could not start device plugin for %q: %w", plugin.rm.Resource(), err)
 	}
-	klog.Infof("Starting to serve '%s' on %s", plugin.rm.Resource(), plugin.socket)
 
-	err = plugin.Register(kubeletSocket)
-	if err != nil {
-		klog.Errorf("Could not register device plugin: %s", err)
-		return errors.Join(err, plugin.Stop())
+	klog.Infof("Starting to serve %q on %s", plugin.rm.Resource(), plugin.socket)
+	failClosed := discovery.Strategy != spec.ResourceRegistrationStrategyGeneric
+
+	plugin.startHealthMonitoring(failClosed)
+
+	if err := plugin.Register(kubeletSocket); err != nil {
+		return errors.Join(fmt.Errorf("could not register device plugin: %w", err), plugin.Stop())
 	}
-	klog.Infof("Registered device plugin for '%s' with Kubelet", plugin.rm.Resource())
-
-	go func() {
-		// TODO: add MPS health check
-		err := plugin.rm.CheckHealth(plugin.stop, plugin.health)
-		if err != nil {
-			klog.Errorf("Failed to start health check: %v; continuing with health checks disabled", err)
-		}
-	}()
-
+	klog.Infof("Registered device plugin for %q with kubelet", plugin.rm.Resource())
 	return nil
 }
 
-// Stop stops the gRPC server.
+// Stop stops the gRPC server and releases session resources.
 func (plugin *nvidiaDevicePlugin) Stop() error {
 	if plugin == nil || plugin.server == nil {
 		return nil
 	}
-	klog.Infof("Stopping to serve '%s' on %s", plugin.rm.Resource(), plugin.socket)
-	plugin.server.Stop()
-	if err := os.Remove(plugin.socket); err != nil && !os.IsNotExist(err) {
-		return err
-	}
+	klog.Infof("Stopping to serve %q on %s", plugin.rm.Resource(), plugin.socket)
 	plugin.cleanup()
+	if err := os.Remove(plugin.socket); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("failed to remove device plugin socket %q: %w", plugin.socket, err)
+	}
 	return nil
 }
 
 // Serve starts the gRPC server of the device plugin.
 func (plugin *nvidiaDevicePlugin) Serve() error {
 	plugin.removeStaleSockets()
-	sock, err := net.Listen("unix", plugin.socket)
+
+	socket, err := net.Listen("unix", plugin.socket)
 	if err != nil {
 		return err
 	}
 
-	pluginapi.RegisterDevicePluginServer(plugin.server, plugin)
+	server := plugin.server
+	stop := plugin.stop
+	resourceName := plugin.rm.Resource()
+
+	done := make(chan struct{})
+	plugin.serveDone = done
+
+	pluginapi.RegisterDevicePluginServer(server, plugin)
 
 	go func() {
-		lastCrashTime := time.Now()
-		restartCount := 0
-
-		for {
-			// quite if it has been restarted too often
-			// i.e. if server has crashed more than 5 times and it didn't last more than one hour each time
-			if restartCount > 5 {
-				// quit
-				klog.Fatalf("GRPC server for '%s' has repeatedly crashed recently. Quitting", plugin.rm.Resource())
-			}
-
-			klog.Infof("Starting GRPC server for '%s'", plugin.rm.Resource())
-			err := plugin.server.Serve(sock)
-			if err == nil {
-				break
-			}
-
-			klog.Infof("GRPC server for '%s' crashed with error: %v", plugin.rm.Resource(), err)
-
-			timeSinceLastCrash := time.Since(lastCrashTime).Seconds()
-			lastCrashTime = time.Now()
-			if timeSinceLastCrash > 3600 {
-				// it has been one hour since the last crash.. reset the count
-				// to reflect on the frequency
-				restartCount = 0
-			} else {
-				restartCount++
-			}
+		defer close(done)
+		klog.Infof("Starting gRPC server for %q", resourceName)
+		err := server.Serve(socket)
+		if err == nil || errors.Is(err, grpc.ErrServerStopped) {
+			return
 		}
-	}()
 
-	// Wait for server to start by launching a blocking connection
+		select {
+		case <-stop:
+			return
+		default:
+		}
+		klog.Fatalf("gRPC server for %q terminated unexpectedly: %v", resourceName, err)
+	}()
 	conn, err := plugin.dial(plugin.socket, 5*time.Second)
 	if err != nil {
 		return err
 	}
-	conn.Close()
-
-	return nil
+	return conn.Close()
 }
 
 // Register registers the device plugin for the given resourceName with Kubelet.
@@ -319,8 +337,10 @@ func (plugin *nvidiaDevicePlugin) Register(kubeletSocket string) error {
 			GetPreferredAllocationAvailable: true,
 		},
 	}
+	ctx, cancel := context.WithTimeout(plugin.ctx, 5*time.Second)
+	defer cancel()
+	_, err = client.Register(ctx, reqt)
 
-	_, err = client.Register(plugin.ctx, reqt)
 	if err != nil {
 		return err
 	}
@@ -335,23 +355,24 @@ func (plugin *nvidiaDevicePlugin) GetDevicePluginOptions(context.Context, *plugi
 	return options, nil
 }
 
-// ListAndWatch lists devices and update that list according to the health status
-func (plugin *nvidiaDevicePlugin) ListAndWatch(e *pluginapi.Empty, s pluginapi.DevicePlugin_ListAndWatchServer) error {
-	if err := s.Send(&pluginapi.ListAndWatchResponse{Devices: plugin.apiDevices()}); err != nil {
-		return err
-	}
+// ListAndWatch publishes device inventory and health updates to kubelet.
+func (plugin *nvidiaDevicePlugin) ListAndWatch(_ *pluginapi.Empty, stream pluginapi.DevicePlugin_ListAndWatchServer) error {
+	state := plugin.healthState
+	stop := plugin.stop
 
 	for {
+		devices, changed := state.snapshot(plugin.apiDevices())
+		if err := stream.Send(&pluginapi.ListAndWatchResponse{
+			Devices: devices,
+		}); err != nil {
+			return err
+		}
 		select {
-		case <-plugin.stop:
+		case <-stop:
 			return nil
-		case d := <-plugin.health:
-			// FIXME: there is no way to recover from the Unhealthy state.
-			d.Health = pluginapi.Unhealthy
-			klog.Infof("'%s' device marked unhealthy: %s", plugin.rm.Resource(), d.ID)
-			if err := s.Send(&pluginapi.ListAndWatchResponse{Devices: plugin.apiDevices()}); err != nil {
-				return nil
-			}
+		case <-stream.Context().Done():
+			return stream.Context().Err()
+		case <-changed:
 		}
 	}
 }
@@ -377,17 +398,26 @@ func (plugin *nvidiaDevicePlugin) GetPreferredAllocation(ctx context.Context, r 
 // Allocate returns a list of devices.
 func (plugin *nvidiaDevicePlugin) Allocate(ctx context.Context, reqs *pluginapi.AllocateRequest) (*pluginapi.AllocateResponse, error) {
 	responses := pluginapi.AllocateResponse{}
+
 	for _, req := range reqs.ContainerRequests {
 		if err := plugin.rm.ValidateRequest(req.DevicesIds); err != nil {
 			return nil, fmt.Errorf("invalid allocation request for %q: %w", plugin.rm.Resource(), err)
 		}
+
+		if plugin.healthState != nil {
+			id, unhealthy := plugin.healthState.unhealthyDevice(req.DevicesIds)
+
+			if unhealthy {
+				return nil, fmt.Errorf("cannot allocate unhealthy device %q", id)
+			}
+		}
+
 		response, err := plugin.getAllocateResponse(req.DevicesIds)
 		if err != nil {
-			return nil, fmt.Errorf("failed to get allocate response: %v", err)
+			return nil, fmt.Errorf("failed to get allocate response: %w", err)
 		}
 		responses.ContainerResponses = append(responses.ContainerResponses, response)
 	}
-
 	return &responses, nil
 }
 

@@ -14,8 +14,8 @@ security-image:
   variables:
     TRIVY_CACHE_DIR: "${CI_PROJECT_DIR}/.cache/trivy"
 
-    KUBERNETES_CPU_REQUEST: "500m"
-    KUBERNETES_CPU_LIMIT: "2"
+    KUBERNETES_CPU_REQUEST: "250m"
+    KUBERNETES_CPU_LIMIT: "1"
     KUBERNETES_MEMORY_REQUEST: "512Mi"
     KUBERNETES_MEMORY_LIMIT: "2Gi"
 
@@ -28,32 +28,57 @@ security-image:
   before_script:
     - trivy --version
     - mkdir -p security-results
+
     - |
       : "${NEXUS_USER:?NEXUS_USER is missing}"
       : "${NEXUS_PASSWORD:?NEXUS_PASSWORD is missing}"
+
     - export TRIVY_USERNAME="${NEXUS_USER}"
     - export TRIVY_PASSWORD="${NEXUS_PASSWORD}"
+
+    - test -s .gitlab/security/trivy-exceptions.rego
 
   script:
     - |
       trivy image \
         --image-src remote \
         --platform "${TARGET_PLATFORM}" \
-        --format cyclonedx \
-        --output security-results/sbom.cdx.json \
-        "${IMAGE}:${CI_COMMIT_SHA}"
-
-    - |
-      trivy image \
-        --image-src remote \
-        --platform "${TARGET_PLATFORM}" \
         --scanners vuln \
         --db-repository "${TRIVY_DB_REPOSITORY}" \
-        --severity HIGH,CRITICAL \
-        --exit-code 1 \
+        --list-all-pkgs \
+        --ignorefile="" \
+        --ignore-policy="" \
+        --exit-code 0 \
         --format json \
         --output security-results/vulnerabilities.json \
         "${IMAGE}:${CI_COMMIT_SHA}"
+
+    - |
+      trivy convert \
+        --format cyclonedx \
+        --ignorefile="" \
+        --ignore-policy="" \
+        --output security-results/sbom.cdx.json \
+        security-results/vulnerabilities.json
+
+    - |
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        echo "Release scan: temporary exceptions disabled"
+        POLICY=""
+      else
+        echo "Development scan: temporary exceptions enabled"
+        POLICY=".gitlab/security/trivy-exceptions.rego"
+      fi
+
+      trivy convert \
+        --severity HIGH,CRITICAL \
+        --ignorefile="" \
+        --ignore-policy="${POLICY}" \
+        --show-suppressed \
+        --exit-code 1 \
+        --format json \
+        --output security-results/vulnerabilities-filtered.json \
+        security-results/vulnerabilities.json
 
   artifacts:
     when: always
@@ -62,5 +87,3 @@ security-image:
       - security-results/
 
   allow_failure: false
-
-

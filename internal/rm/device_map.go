@@ -178,6 +178,7 @@ func (b *deviceMapBuilder) buildDeviceMapFromConfigResources() (DeviceMap, error
 func (b *deviceMapBuilder) buildGPUDeviceMap() (DeviceMap, error) {
 	devices := make(DeviceMap)
 	seen := make(map[string]struct{})
+	models := make(gpuname.ModelRegistry)
 
 	err := b.VisitDevices(func(i int, gpu device.Device) error {
 		name, ret := gpu.GetName()
@@ -224,6 +225,12 @@ func (b *deviceMapBuilder) buildGPUDeviceMap() (DeviceMap, error) {
 					"error resolving resource name for GPU %q: %w",
 					dev.ID, err,
 				)
+			}
+
+			if b.registration.strategy == spec.ResourceRegistrationStrategyModel {
+				if err := models.Register(resourceName, name); err != nil {
+					return err
+				}
 			}
 
 			devices.insert(resourceName, dev)

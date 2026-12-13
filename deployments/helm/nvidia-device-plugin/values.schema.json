@@ -232,6 +232,23 @@
         }
       }
     },
+    "hardwareTests": {
+      "type": "object",
+      "properties": {
+        "devices": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "image": {
+          "type": "string"
+        }
+      }
+    },
     "image": {
       "type": "object",
       "properties": {
@@ -296,6 +313,9 @@
             "boolean",
             "null"
           ]
+        },
+        "enabled": {
+          "type": "boolean"
         },
         "nvidiaVisibleDevices": {
           "type": [
@@ -370,6 +390,14 @@
         "string",
         "null"
       ]
+    },
+    "rbac": {
+      "type": "object",
+      "properties": {
+        "create": {
+          "type": "boolean"
+        }
+      }
     },
     "resources": {
       "type": [

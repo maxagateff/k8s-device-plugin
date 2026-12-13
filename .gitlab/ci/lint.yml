@@ -1,5 +1,7 @@
 lint-go:
   stage: lint
+  needs:
+    - []
 
   image:
     name: "${GOLANGCI_LINT_IMAGE}"
@@ -10,9 +12,9 @@ lint-go:
   variables:
     GOLANGCI_LINT_CACHE: "${CI_PROJECT_DIR}/.cache/golangci-lint"
 
-    KUBERNETES_CPU_REQUEST: "2"
-    KUBERNETES_CPU_LIMIT: "5"
-    KUBERNETES_MEMORY_REQUEST: "2Gi"
+    KUBERNETES_CPU_REQUEST: "1"
+    KUBERNETES_CPU_LIMIT: "2"
+    KUBERNETES_MEMORY_REQUEST: "1Gi"
     KUBERNETES_MEMORY_LIMIT: "4Gi"
 
   cache:

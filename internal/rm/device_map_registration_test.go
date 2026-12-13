@@ -527,3 +527,37 @@ func TestNewTegraResourceManagersRejectsAutomaticRegistration(t *testing.T) {
 		})
 	}
 }
+
+func TestDeviceMapRegistrationModelCollision(t *testing.T) {
+	for _, strategy := range []spec.ResourceRegistrationStrategy{
+		spec.ResourceRegistrationStrategyModel,
+		spec.ResourceRegistrationStrategyUUID,
+	} {
+		t.Run(string(strategy), func(t *testing.T) {
+			library := newRegistrationTestDeviceLibrary()
+			library.devices = library.devices[:2]
+
+			library.devices[0].(*registrationTestDevice).name = "NVIDIA A-B"
+			library.devices[1].(*registrationTestDevice).name = "NVIDIA A B"
+
+			devices, err := newDeviceMap(
+				library,
+				newRegistrationTestConfig(t),
+				info.PlatformNVML,
+				gpuResourceRegistration{
+					strategy: strategy,
+					prefix:   "gpu.example.com",
+				},
+			)
+
+			if strategy == spec.ResourceRegistrationStrategyModel {
+				require.ErrorContains(t, err, "GPU model name collision")
+				require.Nil(t, devices)
+				return
+			}
+
+			require.NoError(t, err)
+			require.Len(t, devices, 2)
+		})
+	}
+}

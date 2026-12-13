@@ -51,6 +51,6 @@ variables:
   HELM_PACKAGE_DIR: "releases/helm"
   HELM_RENDER_DIR: "test-results/helm"
 
-  KUBERNETES_VERSION: "1.31.14"
+  KUBERNETES_VERSION: "1.37.2"
 
   IMAGE_SOURCE: "https://github.com/maxagateff/k8s-device-plugin"

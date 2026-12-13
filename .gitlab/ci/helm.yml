@@ -1,5 +1,9 @@
 helm-lint:
   stage: helm
+  needs:
+    - []
+
+
 
   image:
     name: "${HELM_IMAGE}"
@@ -9,7 +13,7 @@ helm-lint:
 
   variables:
     KUBERNETES_CPU_REQUEST: "100m"
-    KUBERNETES_CPU_LIMIT: "500m"
+    KUBERNETES_CPU_LIMIT: "250m"
     KUBERNETES_MEMORY_REQUEST: "128Mi"
     KUBERNETES_MEMORY_LIMIT: "512Mi"
 
@@ -19,5 +23,65 @@ helm-lint:
   script:
     - helm version
     - make lint-helm
+
+    - |
+      set -eu
+
+      set -- \
+        --namespace gpu-device-plugin-e2e \
+        --set fullnameOverride=gpu-device-plugin-e2e \
+        --set devicePlugin.enabled=true \
+        --set mps.enabled=false \
+        --set gfd.enabled=false \
+        --set nfd.enabled=false \
+        --set rbac.create=false \
+        --set hardwareTests.enabled=true \
+        --set-string hardwareTests.image=example.invalid/gpu-test:fixture \
+        --set-json 'nodeSelector={"kubernetes.io/hostname":"e2e-fixture"}' \
+        --set-json 'hardwareTests.devices={"gpu.example.com/rtx-3060-ti":"GPU-11111111-1111-1111-1111-111111111111","gpu.example.com/gtx-1660-super":"GPU-22222222-2222-2222-2222-222222222222"}'
+
+      helm lint \
+        --strict \
+        "$@" \
+        "${HELM_CHART_PATH}"
+
+      mkdir -p test-results/helm
+
+      helm template \
+        gpu-device-plugin-e2e \
+        "${HELM_CHART_PATH}" \
+        "$@" \
+        > test-results/helm/e2e-rendered.yaml
+
+      helm template \
+        gpu-device-plugin-e2e \
+        "${HELM_CHART_PATH}" \
+        "$@" \
+        --show-only templates/daemonset-device-plugin.yml \
+        > test-results/helm/e2e-device-plugin.yaml
+
+      helm template \
+        gpu-device-plugin-e2e \
+        "${HELM_CHART_PATH}" \
+        "$@" \
+        --show-only templates/tests/gpu-allocation.yaml \
+        > test-results/helm/e2e-hook.yaml
+
+      test "$(grep -c '^kind: DaemonSet$' \
+        test-results/helm/e2e-rendered.yaml)" -eq 1
+
+      if grep -Eq '^kind: (ClusterRole|ClusterRoleBinding)$' \
+        test-results/helm/e2e-rendered.yaml; then
+        echo "Unexpected cluster-scoped RBAC resources"
+        exit 1
+      fi
+
+      echo "Helm hardware E2E rendering: PASS"
+
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - test-results/helm/
 
   allow_failure: false

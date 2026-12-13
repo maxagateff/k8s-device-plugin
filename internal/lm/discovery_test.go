@@ -236,6 +236,14 @@ func TestAutomaticGPUResourceLabelsRejectInvalidDevices(t *testing.T) {
 			device:        rt.NewFullGPU(),
 			expectedError: "does not expose a physical GPU UUID",
 		},
+		{
+			description: "ambiguous GPU model name",
+			device: newDiscoveryTestDevice(
+				"NVIDIA-B200", discoveryTestUUID2,
+				180*1024, "Blackwell", 10, 0, false,
+			),
+			expectedError: "GPU model name collision",
+		},
 	}
 
 	for _, tc := range testCases {
@@ -349,4 +357,82 @@ func TestGPUPoolCountLabelKeyLongNames(t *testing.T) {
 		require.True(t, strings.HasPrefix(key, "gpu.example.com/gpu-pool.hash."))
 		require.True(t, strings.HasSuffix(key, ".count"))
 	}
+}
+func TestMergeAutomaticGPUCommonLabels(t *testing.T) {
+	first := Labels{
+		"nvidia.com/gpu.product": "NVIDIA-B200",
+		"nvidia.com/gpu.memory":  "184320",
+		"nvidia.com/gpu.count":   "1",
+		"invalid/key/name":       "invalid",
+		"nvidia.com/invalid":     "invalid value",
+	}
+
+	second := Labels{
+		"nvidia.com/gpu.product": "NVIDIA-H100",
+		"nvidia.com/gpu.memory":  "81920",
+		"nvidia.com/gpu.count":   "1",
+	}
+
+	common := mergeAutomaticGPUCommonLabels(nil, first)
+
+	require.NotContains(t, common, "invalid/key/name")
+	require.NotContains(t, common, "nvidia.com/invalid")
+
+	common = mergeAutomaticGPUCommonLabels(common, second)
+
+	require.Equal(t, Labels{
+		"nvidia.com/gpu.count": "1",
+	}, common)
+
+	require.Equal(t, "NVIDIA-B200", first["nvidia.com/gpu.product"])
+}
+
+func TestMergeAutomaticGPUCommonLabelsEmptyIntersection(t *testing.T) {
+	common := mergeAutomaticGPUCommonLabels(nil, Labels{
+		"nvidia.com/gpu.product": "NVIDIA-B200",
+	})
+
+	common = mergeAutomaticGPUCommonLabels(common, Labels{
+		"nvidia.com/gpu.product": "NVIDIA-H100",
+	})
+
+	require.NotNil(t, common)
+	require.Empty(t, common)
+
+	common = mergeAutomaticGPUCommonLabels(common, Labels{
+		"nvidia.com/gpu.product": "NVIDIA-B200",
+	})
+
+	require.Empty(t, common)
+}
+
+func TestAppendAutomaticGPUPoolLabels(t *testing.T) {
+	labels := make(Labels)
+
+	counts := map[spec.ResourceName]int{
+		"gpu.example.com/b200":        2,
+		"gpu.example.com/rtx-3060-ti": 1,
+	}
+
+	require.NoError(t, appendAutomaticGPUPoolLabels(labels, counts))
+
+	require.Equal(t, Labels{
+		"gpu.example.com/gpu-pool.b200.count":        "2",
+		"gpu.example.com/gpu-pool.rtx-3060-ti.count": "1",
+	}, labels)
+}
+
+func TestAppendAutomaticGPUPoolLabelsRejectsCollision(t *testing.T) {
+	labels := Labels{
+		"gpu.example.com/gpu-pool.b200.count": "1",
+	}
+
+	counts := map[spec.ResourceName]int{
+		"gpu.example.com/b200": 2,
+	}
+
+	err := appendAutomaticGPUPoolLabels(labels, counts)
+
+	require.ErrorContains(t, err, "GPU resource label collision")
+	require.Equal(t, "1", labels["gpu.example.com/gpu-pool.b200.count"])
 }

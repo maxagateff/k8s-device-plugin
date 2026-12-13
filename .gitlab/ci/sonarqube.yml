@@ -1,5 +1,9 @@
 sonarqube-check:
   stage: sonarqube
+  needs:
+    - job: unit-tests
+      artifacts: true
+
 
   image:
     name: "${SONAR_SCANNER_IMAGE}"
@@ -11,8 +15,8 @@ sonarqube-check:
     SONAR_USER_HOME: "${CI_PROJECT_DIR}/.sonar"
     GIT_DEPTH: "0"
 
-    KUBERNETES_CPU_REQUEST: "1"
-    KUBERNETES_CPU_LIMIT: "4"
+    KUBERNETES_CPU_REQUEST: "500m"
+    KUBERNETES_CPU_LIMIT: "1"
 
     KUBERNETES_MEMORY_REQUEST: "1Gi"
     KUBERNETES_MEMORY_LIMIT: "4Gi"
@@ -23,8 +27,7 @@ sonarqube-check:
       - .sonar/cache/
     policy: pull-push
 
-  dependencies:
-    - unit-tests
+
 
   before_script:
     - |
